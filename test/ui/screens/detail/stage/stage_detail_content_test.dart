@@ -19,6 +19,7 @@ import 'package:moonfin/preference/seerr_preferences.dart';
 import 'package:moonfin/preference/user_preferences.dart';
 import 'package:moonfin/auth/repositories/session_repository.dart';
 import 'package:moonfin/ui/screens/detail/detail_layout_metrics.dart';
+import 'package:moonfin/ui/screens/detail/item_detail_screen.dart';
 import 'package:moonfin/ui/screens/detail/stage/stage_detail_content.dart';
 import 'package:moonfin/ui/screens/detail/stage/stage_track_chips.dart';
 import 'package:moonfin/ui/theme/app_theme.dart';
@@ -255,6 +256,28 @@ void main() {
 
     expect(find.byKey(const ValueKey('stage-poster')), findsOneWidget);
     expect(find.text('Movie title'), findsOneWidget);
+  });
+
+  testWidgets('All still fits only Play, three circles and More', (
+    tester,
+  ) async {
+    await prefs.set(UserPreferences.detailButtonsMaxVisible, -1);
+    await pumpContent(tester, viewModel('Movie', data: movieWithTracks()));
+
+    expect(
+      tester
+          .widget<DetailActionButtons>(find.byType(DetailActionButtons))
+          .maxVisibleButtonsOverride,
+      5,
+    );
+    expect(find.byIcon(Icons.more_horiz), findsOneWidget);
+    // All's own row scrolls sideways instead of folding into More.
+    expect(
+      find.byWidgetPredicate(
+        (w) => '${w.runtimeType}' == '_HorizontalActionRow',
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('a download in progress shows its status once', (tester) async {

@@ -366,7 +366,9 @@ class _StageDetailContentState extends State<StageDetailContent>
                     ),
                   ),
                 ),
-              ColoredBox(color: AppColors.black.withValues(alpha: alpha)),
+              ColoredBox(
+                color: AppColorScheme.scrim.withValues(alpha: alpha),
+              ),
             ],
           );
         },
@@ -457,6 +459,7 @@ class _StageDetailContentState extends State<StageDetailContent>
       rowMaxWidth: landscape ? columnWidth : null,
       overflowAsMenu: !kidsMode,
       maxVisibleButtonsOverride: maxVisible,
+      capsAll: true,
       actionsExpanded: widget.actionsExpanded,
       onActionsExpandedChanged: widget.onActionsExpandedChanged,
       omitTrackButtons: true,

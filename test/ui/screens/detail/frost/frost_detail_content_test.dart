@@ -442,7 +442,7 @@ void main() {
     expect(find.text('English TrueHD 7.1'), findsOneWidget);
   });
 
-  testWidgets('a TV draws its toolbar with every action button on screen', (
+  testWidgets('a TV draws its toolbar with All picked, six at most', (
     tester,
   ) async {
     await prefs.set(UserPreferences.detailButtonsMaxVisible, -1);
@@ -451,6 +451,19 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(DetailActionButtons), findsOneWidget);
+    expect(
+      tester
+          .widget<DetailActionButtons>(find.byType(DetailActionButtons))
+          .maxVisibleButtonsOverride,
+      6,
+    );
+    // All's own row scrolls sideways instead of folding into More.
+    expect(
+      find.byWidgetPredicate(
+        (w) => '${w.runtimeType}' == '_HorizontalActionRow',
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('up from the toolbar enters the tab, down from it reaches the '
