@@ -221,6 +221,12 @@ class MediaKitPlayerBackend extends PlayerBackend
   bool _audioPassthroughApplyQueued = false;
   bool _lookupCaptionHidden = false;
 
+  Future<String> lookupCaption() async {
+    final native = _player.platform;
+    if (_isDisposed || native is! NativePlayer) return '';
+    return await _tryNativeGetProperty(native, 'sub-text') ?? '';
+  }
+
   Future<void> setLookupCaptionHidden(bool hidden) async {
     if (_isDisposed || hidden == _lookupCaptionHidden) return;
     _lookupCaptionHidden = hidden;

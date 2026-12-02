@@ -14,6 +14,8 @@ final _japanese = RegExp(
   unicode: true,
 );
 
+bool isJapaneseLookupSentence(String text) => _japanese.hasMatch(text);
+
 class KujirageCaptions extends StatefulWidget {
   const KujirageCaptions({
     super.key,
@@ -121,7 +123,7 @@ class _CaptionsState extends State<KujirageCaptions> {
   }
 
   void _show(String text) {
-    final line = _japanese.hasMatch(text) ? text.trim() : '';
+    final line = isJapaneseLookupSentence(text) ? text.trim() : '';
     if (!mounted || line == _line) return;
     if (line.isEmpty != _line.isEmpty) _hideNative(line.isNotEmpty);
     setState(() => _line = line);

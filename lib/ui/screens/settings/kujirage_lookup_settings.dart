@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../widgets/playback/kujirage_lookup.dart';
+import '../../widgets/playback/kujirage_remote.dart';
+import '../../widgets/overlay_sheet.dart' show showFocusRestoringDialog;
+import '../../../util/focus/dpad_keys.dart';
+import '../../../util/platform_detection.dart';
 import 'settings_app_bar.dart';
 
 class KujirageLookupSettings extends StatefulWidget {
@@ -123,8 +127,50 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
     child: Text(name, style: Theme.of(context).textTheme.titleMedium),
   );
 
+  Future<void> _bindButton(LookupRemote remote, LookupButton button) async {
+    LogicalKeyboardKey? pressed;
+    final chosen = await showFocusRestoringDialog<LogicalKeyboardKey>(
+      context: context,
+      builder: (dialogContext) => Focus(
+        autofocus: true,
+        onKeyEvent: (_, event) {
+          final key = event.logicalKey;
+          if (key.isBackKey) return KeyEventResult.ignored;
+          if (event is KeyDownEvent) pressed = key;
+          if (event is KeyUpEvent && pressed == key && !event.synthesized) {
+            Navigator.pop(dialogContext, key);
+          }
+          return KeyEventResult.handled;
+        },
+        child: AlertDialog(
+          title: Text(button.label),
+          content: const Text(
+            'Press a remote button to assign it. Back cancels.',
+          ),
+        ),
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    if (button == LookupButton.exit &&
+        remote.key(button).isBackKey &&
+        remote.inPopup(chosen) != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Choose an unused button for Exit lookup.'),
+        ),
+      );
+      return;
+    }
+    await _call('set', {
+      'key': 'remoteKeys',
+      'value': remote.bind(button, chosen).encode(),
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tv = PlatformDetection.isTV;
+    final remote = LookupRemote.fromSettings(_settings);
     final installed = [
       for (final row in _dicts['installed'] as List? ?? [])
         Map<String, dynamic>.from(row as Map),
@@ -138,10 +184,37 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
         child: ListView(
           children: [
             SwitchListTile(
-              title: const Text('Tap subtitles to look up Japanese'),
+              title: Text(
+                tv
+                    ? 'Japanese subtitle lookup'
+                    : 'Tap subtitles to look up Japanese',
+              ),
+              subtitle: tv
+                  ? Text(
+                      'Press ${remote.label(LookupButton.open)} during playback with the controls hidden.',
+                    )
+                  : null,
               value: _settings['enabled'] as bool? ?? true,
               onChanged: (v) => _call('enable', v),
             ),
+            if (tv) ...[
+              ExpansionTile(
+                title: const Text('Remote buttons'),
+                children: [
+                  for (final button in LookupButton.values)
+                    ListTile(
+                      title: Text(button.label),
+                      subtitle: Text(remote.label(button)),
+                      onTap: () => _bindButton(remote, button),
+                    ),
+                  ListTile(
+                    title: const Text('Reset remote buttons'),
+                    onTap: () =>
+                        _call('set', {'key': 'remoteKeys', 'value': ''}),
+                  ),
+                ],
+              ),
+            ],
             _heading('Dictionaries'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

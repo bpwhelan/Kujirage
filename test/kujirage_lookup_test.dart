@@ -3,8 +3,92 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moonfin/ui/widgets/playback/kujirage_lookup.dart';
+import 'package:moonfin/ui/widgets/playback/kujirage_remote.dart';
 
 void main() {
+  test('remote remapping swaps colliding popup bindings and keeps Open independent', () {
+    final remote = LookupRemote()
+        .bind(LookupButton.previous, LogicalKeyboardKey.arrowRight)
+        .bind(LookupButton.open, LogicalKeyboardKey.arrowRight);
+    final saved = LookupRemote.fromSettings({'remoteKeys': remote.encode()});
+    expect(saved.key(LookupButton.open), LogicalKeyboardKey.arrowRight);
+    expect(saved.inPopup(LogicalKeyboardKey.arrowRight), LookupButton.previous);
+    expect(saved.inPopup(LogicalKeyboardKey.arrowLeft), LookupButton.next);
+    expect(saved.inPopup(LogicalKeyboardKey.numpadEnter), LookupButton.mine);
+    expect(saved.inPopup(LogicalKeyboardKey.escape), LookupButton.exit);
+  });
+
+  testWidgets(
+    'TV taps follow tokens, holds follow graphemes, and OK mines the visible dictionary',
+    (tester) async {
+      final calls = <MethodCall>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(lookupChannel, (call) async {
+        calls.add(call);
+        if (call.method == 'tokens') return [1, 4];
+        if (call.method == 'mine') return null;
+        final start = call.arguments['offset'] as int;
+        return {
+          'start': start,
+          'mining': true,
+          'message': '',
+          'pages': [
+            for (final dictionary in ['A', 'B'])
+              ['猫', '猫', 'ねこ', dictionary, 'meaning $dictionary', '', ''],
+          ],
+        };
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(lookupChannel, null),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => LookupPopup(
+                  sentence: '「猫𠮷魚」',
+                  offset: 0,
+                  remote: LookupRemote(),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(calls.last.arguments['offset'], 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(calls.last.arguments['offset'], 4);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump(const Duration(milliseconds: 520));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(calls.last.arguments['offset'], 2);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(calls.last.arguments['offset'], 2);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(find.text('meaning B'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(calls.last.method, 'mine');
+      expect(calls.last.arguments['entry'][3], 'B');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(LookupPopup), findsNothing);
+    },
+  );
+
   testWidgets('both halves of a wrapped glyph select its UTF-16 start', (
     tester,
   ) async {

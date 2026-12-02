@@ -179,8 +179,7 @@ Widget playerSettingsScreenForTesting() => const _VideoPlaybackScreen();
 bool get _showThemeEditorEntry =>
     PlatformDetection.isWeb && webRuntimeConfig.pluginMode;
 
-bool get _showKujirageSettings =>
-    PlatformDetection.isAndroid && !PlatformDetection.isTV;
+bool get _showKujirageSettings => PlatformDetection.isAndroid;
 
 const _kujirageSettingsDescription =
     'Japanese dictionaries, Nagare and AnkiConnect';

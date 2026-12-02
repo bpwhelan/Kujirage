@@ -2,6 +2,7 @@ package org.moonfin.androidtv.lookup
 
 import android.content.Context
 import android.icu.text.BreakIterator
+import android.view.ViewConfiguration
 import android.widget.Toast
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -15,7 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 
 internal object LookupChannel {
-    private val settings = listOf("anki", "ankiKey", "nagare", "deck", "model", "tags", "field-word", "field-reading", "field-meaning", "field-sentence")
+    private val settings = listOf("remoteKeys", "anki", "ankiKey", "nagare", "deck", "model", "tags", "field-word", "field-reading", "field-meaning", "field-sentence")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mineLock = Mutex()
 
@@ -31,6 +32,7 @@ internal object LookupChannel {
                         "enabled" -> config.enabled
                         "settings" -> settings.associateWith(config::get) + mapOf(
                             "enabled" to config.enabled,
+                            "longPressMs" to ViewConfiguration.getLongPressTimeout(),
                             "sentenceHint" to config.get("imported-sentence"),
                             "starters" to starters.map { it.name },
                         )
@@ -59,6 +61,11 @@ internal object LookupChannel {
                             }.join()
                             null
                         }
+                        "tokens" -> {
+                            val offsets = mutableListOf<Int>()
+                            scanWords(store, arg("sentence")) { start, _ -> offsets.add(start); false }
+                            offsets.ifEmpty { listOf(0) }
+                        }
                         "lookup" -> lookup(store, config, call)
                         "mine" -> {
                             val row = requireNotNull(call.argument<List<String>>("entry"))
@@ -77,6 +84,27 @@ internal object LookupChannel {
         }
     }
 
+    // ICU provides lexical boundaries. Skip boundaries covered by a longer
+    // dictionary match so inflections and compounds take one remote press.
+    private suspend fun scanWords(
+        store: JapaneseDictionaries,
+        sentence: String,
+        limit: Int = sentence.lastIndex,
+        visit: (Int, List<Definition>) -> Boolean,
+    ) {
+        val words = BreakIterator.getWordInstance(Locale.JAPANESE).apply { setText(sentence) }
+        var at = words.first()
+        var covered = 0
+        while (at != BreakIterator.DONE && at <= limit) {
+            if (at >= covered && Character.isLetterOrDigit(sentence.codePointAt(at))) {
+                val hits = store.lookup(sentence.substring(at))
+                if (visit(at, hits)) return
+                covered = at + (hits.firstOrNull()?.surface?.length ?: 1)
+            }
+            at = words.next()
+        }
+    }
+
     private suspend fun lookup(store: JapaneseDictionaries, config: LookupConfig, call: MethodCall): Map<String, Any> {
         val sentence = requireNotNull(call.argument<String>("sentence"))
         val tap = requireNotNull(call.argument<Int>("offset"))
@@ -85,21 +113,12 @@ internal object LookupChannel {
         var start = tap
         var entries = emptyList<Definition>()
         if (!exact) {
-            // Merge ICU boundaries inside a longer match, including inflected verbs.
-            val words = BreakIterator.getWordInstance(Locale.JAPANESE).apply { setText(sentence) }
-            var at = words.first()
-            var covered = 0
-            while (at != BreakIterator.DONE && at <= tap) {
-                if (at >= covered && Character.isLetterOrDigit(sentence.codePointAt(at))) {
-                    val hits = store.lookup(sentence.substring(at))
-                    covered = at + (hits.firstOrNull()?.surface?.length ?: 1)
-                    if (tap < covered && hits.isNotEmpty()) {
-                        start = at
-                        entries = hits
-                        break
-                    }
-                }
-                at = words.next()
+            scanWords(store, sentence, tap) { at, hits ->
+                if (hits.isNotEmpty() && tap < at + hits.first().surface.length) {
+                    start = at
+                    entries = hits
+                    true
+                } else false
             }
         }
         if (entries.isEmpty()) entries = store.lookup(sentence.substring(tap))

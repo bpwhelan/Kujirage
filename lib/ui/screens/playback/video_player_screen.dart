@@ -31,6 +31,8 @@ import '../../../playback/subtitle_style.dart';
 import '../../../playback/subtitle_cue_loader.dart';
 import '../../widgets/playback/kujirage_captions.dart';
 import '../../widgets/playback/kujirage_lookup.dart';
+import '../../widgets/playback/kujirage_remote.dart';
+import '../../widgets/overlay_sheet.dart' show showFocusRestoringDialog;
 import '../../../playback/subtitle_view_config.dart';
 import '../../../playback/system_volume.dart';
 import '../../../util/fullscreen_helper.dart';
@@ -895,6 +897,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   @override
   void initState() {
     super.initState();
+    if (PlatformDetection.isAndroid && PlatformDetection.isTV) {
+      unawaited(_loadLookupRemote());
+    }
     _cinemaSkip = CinemaSkipController(onSkip: _manager.nextInQueue);
     _configureCinemaSkip();
     _syncCinemaSkip();
@@ -3798,6 +3803,91 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   bool _lookupOpen = false;
 
+  LookupRemote? _lookupRemote;
+  bool _lookupButtonDown = false;
+
+  Future<void> _loadLookupRemote() async {
+    final settings = await lookupChannel.invokeMapMethod<String, dynamic>('settings');
+    if (mounted && settings?['enabled'] == true) {
+      _lookupRemote = LookupRemote.fromSettings(settings!);
+    }
+  }
+
+  KeyEventResult _handleLookupButton(KeyEvent event) {
+    final remote = _lookupRemote;
+    if (remote == null ||
+        LookupRemote.normalize(event.logicalKey) != remote.key(LookupButton.open)) {
+      return KeyEventResult.ignored;
+    }
+    final eligible = !_controlsVisible && !_showNextUp && !_isOsdLocked &&
+        !_isInPiP && !_routeCovered && !_castOwnsTransport && !_isCurrentPreroll &&
+        !_isCinemaSkipVisible &&
+        (_activeMediaKitBackend != null || _activeMedia3Backend != null);
+    if (event is KeyDownEvent) _lookupButtonDown = eligible;
+    if (!_lookupButtonDown) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) {
+      _lookupButtonDown = false;
+      if (eligible && !event.synthesized) unawaited(_openLookup(remote: remote));
+    }
+    return KeyEventResult.handled;
+  }
+
+  Future<String> _readRemoteCaption(PlayerBackend backend, int? stream) async {
+    // Read the native renderer at the paused frame. Some ASS/sidecar renderers
+    // expose only timed track events, which the subtitle timeline already loads.
+    final position = backend.position;
+    String text = '';
+    if (backend is MediaKitPlayerBackend) text = await backend.lookupCaption();
+    if (backend is Media3PlayerBackend) {
+      final cue = await backend.lookupCaption();
+      text = cue?['text'] as String? ?? '';
+    }
+    if (text.trim().isNotEmpty) return text.trim();
+    final item = _queue.currentItem;
+    final cues = await SubtitleCueLoader.load(_manager, stream,
+      client: item is AggregatedItem ? _clientForItem(item) : null,
+      itemId: item is AggregatedItem ? item.id : null,
+    );
+    if (cues == null) return '';
+    final at = position.inMicroseconds / 1000000 - backend.subtitleDelaySeconds;
+    return [for (final cue in cues) if (cue.start <= at && at < cue.end) cue.text].join('\n').trim();
+  }
+
+  Future<void> _openLookup({String? sentence, int offset = 0, LookupRemote? remote}) async {
+    final backend = _activeBackend;
+    if (_lookupOpen || _isInPiP || backend == null) return;
+    final stream = _manager.subtitleStreamIndex;
+    if (remote != null && (stream == null || stream < 0)) {
+      _showPlayerToast('Select a Japanese text subtitle track first');
+      return;
+    }
+    _lookupOpen = true;
+    final item = _queue.currentItem;
+    final resume = _state.isPlaying;
+    bool sameItem() => identical(backend, _activeBackend) &&
+        identical(item, _queue.currentItem) && stream == _manager.subtitleStreamIndex;
+    try {
+      if (resume) await _manager.pause();
+      if (!mounted || !sameItem() || _routeCovered) return;
+      final line = sentence ?? await _readRemoteCaption(backend, stream);
+      if (!mounted || !sameItem() || _routeCovered) return;
+      if (!isJapaneseLookupSentence(line)) {
+        _showPlayerToast('No Japanese text subtitle at this position');
+        return;
+      }
+      await showFocusRestoringDialog<void>(
+        context: context,
+        builder: (_) => LookupPopup(sentence: line, offset: offset, remote: remote),
+      );
+    } finally {
+      _lookupOpen = false;
+      if (mounted && resume && sameItem() && !_routeCovered &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        await _manager.resume();
+      }
+    }
+  }
+
   Widget _buildLookupCaptions() {
     final backend = _activeBackend!;
     final item = _queue.currentItem;
@@ -3811,24 +3901,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         client: item is AggregatedItem ? _clientForItem(item) : null,
         itemId: item is AggregatedItem ? item.id : null,
       ),
-      onTap: (sentence, offset) async {
-        if (_lookupOpen || _isInPiP) return;
-        _lookupOpen = true;
-        final resume = _state.isPlaying;
-        bool sameItem() => identical(backend, _activeBackend) &&
-            identical(item, _queue.currentItem);
-        try {
-          if (resume) await _manager.pause();
-          if (!mounted || !sameItem()) return;
-          await showDialog<void>(context: context, builder: (_) => LookupPopup(sentence: sentence, offset: offset));
-        } finally {
-          _lookupOpen = false;
-          if (mounted && resume && sameItem() && ModalRoute.of(context)?.isCurrent == true &&
-              WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-            await _manager.resume();
-          }
-        }
-      },
+      onTap: (sentence, offset) => _openLookup(sentence: sentence, offset: offset),
     );
   }
 
@@ -3907,6 +3980,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    final lookup = _handleLookupButton(event);
+    if (lookup == KeyEventResult.handled) return lookup;
     if (_isCurrentPreroll) {
       if (_routeCovered && _cinemaSkip.enabled) return KeyEventResult.ignored;
       // A desktop keyboard uses the regular Escape and dismiss shortcuts.

@@ -2,9 +2,11 @@
 
 <img src="assets/icons/app_icon.png" alt="Kujirage whale and jellyfish emblem" width="112" height="112">
 
-Kujirage is an Android phone and tablet fork of Moonfin for looking up Japanese while watching. Tap a character in a Japanese text subtitle to pause and open the local dictionary. Tap another character in the popup to change the selection. **Exact character** starts the lookup at that character, including inside a compound. Close the popup to return to playback.
+Kujirage is an Android phone, tablet and TV fork of Moonfin for looking up Japanese while watching. Tap a character in a Japanese text subtitle to pause and open the local dictionary. Tap another character in the popup to change the selection. **Exact character** starts the lookup at that character, including inside a compound. Close the popup to return to playback.
 
-Open **You → Settings → Kujirage** to manage dictionaries, Nagare and AnkiConnect. First launch installs Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. You can also import a Yomitan ZIP from storage or a URL, change dictionary priority or disable individual dictionaries.
+On Android TV, install the same APK and open it from the TV launcher. With a Japanese text subtitle selected and playback controls hidden, press **Up** to pause and open lookup. **Left / Right** move by word and holding either moves by character. **Up / Down** switch dictionaries and holding either scrolls a long definition. **OK** mines the displayed definition when AnkiConnect is configured. **Back** closes lookup and restores the previous playback state. Change the bindings under **Settings → Kujirage → Remote buttons**.
+
+Open **Settings → Kujirage** (under **You** on phones) to manage dictionaries, Nagare and AnkiConnect. First launch installs Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. You can also import a Yomitan ZIP from storage or a URL, change dictionary priority or disable individual dictionaries.
 
 Enter a Nagare URL and tap **Import Anki settings** to copy its AnkiConnect address and sentence field. Mining creates a text note directly through AnkiConnect. Nagare handles its own media enhancement independently.
 
