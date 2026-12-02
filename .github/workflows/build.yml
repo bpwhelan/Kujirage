@@ -150,6 +150,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -231,7 +233,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: android
-          path: Moonfin_Android_v*.*
+          path: Kujirage_Android_v*.*
 
   # iOS: an unsigned IPA for releases, or a TestFlight upload. It builds with
   # the iOS 27 SDK so the app fills an iPhone Duo's screen and gets its hinge.

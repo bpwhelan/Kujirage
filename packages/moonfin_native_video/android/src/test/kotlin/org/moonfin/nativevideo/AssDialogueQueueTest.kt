@@ -15,6 +15,23 @@ class AssDialogueQueueTest {
     }
 
     @Test
+    fun lookupReturnsOnlyActiveDialogueOnTheSelectedTrack() {
+        fun add(track: String, start: Long, chunk: String) {
+            val data = chunk.encodeToByteArray()
+            queue.add(queue.epoch, track, start, 1000, data, 0, data.size)
+        }
+        add("1", 500, """4,0,Default,,0,0,0,,{\i1}猫\N魚,犬""")
+        add("2", 500, "0,0,Default,,0,0,0,,Other")
+        drained()
+        assertEquals("", queue.captionAt("1", 499))
+        assertEquals("猫\n魚,犬", queue.captionAt("1", 500))
+        assertEquals("", queue.captionAt("1", 1500))
+        assertEquals("Other", queue.captionAt("2", 750))
+        queue.clear()
+        assertEquals("", queue.captionAt("2", 750))
+    }
+
+    @Test
     fun drainsLinesInArrivalOrderWithTheirTiming() {
         var timing: Pair<Long, Long>? = null
         queue.add(queue.epoch, "3", 1_000, 2_500, "xxDialogue".encodeToByteArray(), offset = 2, length = 8)

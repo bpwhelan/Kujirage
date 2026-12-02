@@ -15,6 +15,8 @@ import io.flutter.embedding.engine.loader.FlutterLoader
 import java.util.concurrent.Executors
 
 class MoonfinApplication : Application() {
+    internal val dictionaries by lazy { org.moonfin.androidtv.lookup.JapaneseDictionaries(this).also { it.start() } }
+
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         // The activity, the audio service, the workers and plugin receivers can

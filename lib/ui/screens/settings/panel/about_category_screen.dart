@@ -40,10 +40,10 @@ class _AboutCategoryScreen extends StatelessWidget {
               _TvSettingsListTile(
                 leading: const Icon(Icons.code),
                 title: Text(l10n.sourceCode),
-                subtitle: Text(l10n.sourceCodeUrl),
+                subtitle: const Text('https://github.com/bpwhelan/Kujirage'),
                 onTap: () => showQrOrLaunch(
                   context,
-                  url: 'https://github.com/Moonfin-Client/Moonfin-Core',
+                  url: 'https://github.com/bpwhelan/Kujirage',
                   title: l10n.sourceCode,
                 ),
               ),
@@ -53,7 +53,7 @@ class _AboutCategoryScreen extends StatelessWidget {
                 subtitle: Text(l10n.settingsReportAnIssueSubtitle),
                 onTap: () => showQrOrLaunch(
                   context,
-                  url: 'https://github.com/Moonfin-Client/Moonfin-Core/issues',
+                  url: 'https://github.com/bpwhelan/Kujirage/issues',
                   title: l10n.settingsReportAnIssue,
                 ),
               ),
@@ -115,7 +115,7 @@ class _AboutCategoryScreen extends StatelessWidget {
                 onTap: () => showQrOrLaunch(
                   context,
                   url:
-                      'https://github.com/Moonfin-Client/Moonfin-Core/blob/main/LICENSE',
+                      'https://github.com/bpwhelan/Kujirage/blob/main/LICENSE',
                   title: l10n.settingsLicenses,
                 ),
               ),

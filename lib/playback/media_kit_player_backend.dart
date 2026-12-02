@@ -219,6 +219,14 @@ class MediaKitPlayerBackend extends PlayerBackend
   Map<String, String>? _appliedAudioPassthroughProperties;
   bool _audioPassthroughApplyInProgress = false;
   bool _audioPassthroughApplyQueued = false;
+  bool _lookupCaptionHidden = false;
+
+  Future<void> setLookupCaptionHidden(bool hidden) async {
+    if (_isDisposed || hidden == _lookupCaptionHidden) return;
+    _lookupCaptionHidden = hidden;
+    await _nativeSetProperty(_player.platform as NativePlayer, 'sub-visibility', hidden ? 'no' : 'yes');
+  }
+
   bool _isDisposed = false;
   late final MpvLetterboxCropper _letterboxCropper;
   late final _MediaKitLetterboxHost _letterboxHost;
@@ -1162,7 +1170,7 @@ class MediaKitPlayerBackend extends PlayerBackend
       final native = _player.platform as NativePlayer;
       await _nativeSetProperty(native, 'sid', 'auto');
       await _nativeSetProperty(native, 'secondary-sid', 'no');
-      await _nativeSetProperty(native, 'sub-visibility', 'yes');
+      await _nativeSetProperty(native, 'sub-visibility', _lookupCaptionHidden ? 'no' : 'yes');
       // PlayerConfiguration(libass: false) initializes mpv with sub-ass=no,
       // which strips ASS styling on desktop, so always turn it back on.
       await _nativeSetProperty(native, 'sub-ass', 'yes');
@@ -1730,7 +1738,7 @@ class MediaKitPlayerBackend extends PlayerBackend
       // PlayerConfiguration(libass: false) starts mpv with sub-ass=no, and the
       // swap resets it again.
       await _nativeSetProperty(native, 'sub-ass', 'yes');
-      await _nativeSetProperty(native, 'sub-visibility', 'yes');
+      await _nativeSetProperty(native, 'sub-visibility', _lookupCaptionHidden ? 'no' : 'yes');
       if (sid != null && sid != 'no') {
         await _nativeSetProperty(native, 'sid', sid);
       }
@@ -2709,7 +2717,7 @@ class MediaKitPlayerBackend extends PlayerBackend
       await _nativeSetProperty(native, 'sub-fonts-dir', fontsDirectory.path);
       await _nativeSetProperty(native, 'sub-font', _libassFontFamily);
       await _nativeSetProperty(native, 'sub-ass', 'yes');
-      await _nativeSetProperty(native, 'sub-visibility', 'yes');
+      await _nativeSetProperty(native, 'sub-visibility', _lookupCaptionHidden ? 'no' : 'yes');
       _didConfigureAppleMobileLibassFont = true;
     } catch (_) {}
   }
@@ -3271,7 +3279,7 @@ class MediaKitPlayerBackend extends PlayerBackend
       // Moonfin never shows a Flutter subtitle overlay (media_kit disables its
       // SubtitleView when libass is on, and it stays hidden otherwise), so mpv
       // has to draw every subtitle including plain text like SRT and VTT.
-      await _nativeSetProperty(native, 'sub-visibility', 'yes');
+      await _nativeSetProperty(native, 'sub-visibility', _lookupCaptionHidden ? 'no' : 'yes');
       if (!isCurrentSelection()) return;
       await _nativeSetProperty(native, 'sub-ass', 'yes');
       if (!isCurrentSelection()) return;
@@ -3429,7 +3437,7 @@ class MediaKitPlayerBackend extends PlayerBackend
     if (previousSid != sid) _resetPrimarySubtitlePlacement();
     await _nativeSetProperty(platform, 'sid', sid);
     if (!_isLatestSubtitleSelection(generation)) return;
-    await _nativeSetProperty(platform, 'sub-visibility', 'yes');
+    await _nativeSetProperty(platform, 'sub-visibility', _lookupCaptionHidden ? 'no' : 'yes');
     if (!_isLatestSubtitleSelection(generation)) return;
     await _nativeSetProperty(platform, 'sub-ass', 'yes');
     if (!_isLatestSubtitleSelection(generation)) return;
@@ -4121,7 +4129,7 @@ class MediaKitPlayerBackend extends PlayerBackend
       if (_isDisposed || _subtitlesDisabled) return;
       try {
         final native = _player.platform as NativePlayer;
-        await _nativeSetProperty(native, 'sub-visibility', 'yes');
+        await _nativeSetProperty(native, 'sub-visibility', _lookupCaptionHidden ? 'no' : 'yes');
         await _nativeSetProperty(native, 'sub-ass', 'yes');
         await _nativeSetProperty(native, 'sub-forced-events-only', 'no');
         // Opening a stream resets the style mpv was holding.

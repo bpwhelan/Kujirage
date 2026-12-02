@@ -195,6 +195,9 @@ class MoonfinAssOverlayView(
         lastPresentationTimeUs?.let(::requestRender)
     }
 
+    fun captionAt(trackId: String?, positionMs: Long): String =
+        assDialogue.captionAt(trackId, positionMs - timeOffsetUs / 1000)
+
     fun rememberPlaybackPosition(positionMs: Long) {
         if (positionMs < 0L) return
         val presentationTimeUs = positionMs * 1000L

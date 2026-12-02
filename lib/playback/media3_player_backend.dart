@@ -260,6 +260,12 @@ class Media3PlayerBackend extends PlayerBackend
     }
   }
 
+  Future<Map<dynamic, dynamic>?> lookupCaption() => _invoke<Map<dynamic, dynamic>>('lookupCaption');
+
+  Future<void> setLookupCaptionHidden(bool hidden) async {
+    await _invoke<void>('setLookupCaptionHidden', hidden);
+  }
+
   Future<void> _ensureActivityStarted() async {
     if (_disposed || _activityStarted) return;
     _activityStarted = true;

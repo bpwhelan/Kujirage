@@ -20,6 +20,30 @@ class AssDialogueQueue {
         val data: ByteArray,
     )
 
+    private data class Caption(val endMs: Long, val text: String)
+    // Matroska chunks include neither a Dialogue prefix nor timestamps in
+    // their nine fields. The extractor supplies their actual time separately.
+    private val captions = mutableMapOf<String?, LinkedHashMap<Pair<Long, String>, Caption>>()
+    private val overrides = Regex("""\{[^}]*}""")
+
+    @Synchronized
+    private fun remember(line: Line) {
+        if (line.epoch != epoch || line.durationMs <= 0) return
+        val fields = line.data.decodeToString().split(',', limit = 9)
+        if (fields.size != 9) return
+        val text = fields.last().replace(overrides, "").replace("\\N", "\n")
+            .replace("\\n", "\n").replace("\\h", " ").trim()
+        if (text.isEmpty()) return
+        val track = captions.getOrPut(line.trackId) { LinkedHashMap() }
+        track[line.startMs to fields.first()] = Caption(line.startMs + line.durationMs, text)
+        if (track.size > 1024) track.remove(track.keys.first())
+    }
+
+    @Synchronized
+    fun captionAt(trackId: String?, timeMs: Long): String =
+        captions[trackId]?.asSequence()?.filter { (key, cue) -> timeMs >= key.first && timeMs < cue.endMs }
+            ?.map { it.value.text }?.distinct()?.joinToString("\n").orEmpty()
+
     private val lines = ConcurrentLinkedQueue<Line>()
 
     /**
@@ -52,13 +76,18 @@ class AssDialogueQueue {
     internal fun drain(read: (trackId: String?, startMs: Long, durationMs: Long, data: ByteArray) -> Unit) {
         while (true) {
             val line = lines.poll() ?: return
-            if (line.epoch == epoch) read(line.trackId, line.startMs, line.durationMs, line.data)
+            if (line.epoch == epoch) {
+                remember(line)
+                read(line.trackId, line.startMs, line.durationMs, line.data)
+            }
         }
     }
 
     /** Call when the handler drops its tracks for a new media item. */
+    @Synchronized
     fun clear() {
         epoch++
         lines.clear()
+        captions.clear()
     }
 }

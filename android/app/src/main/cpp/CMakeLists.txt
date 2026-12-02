@@ -15,3 +15,5 @@ target_compile_options(moonfin_libretro PRIVATE "$<$<CONFIG:Debug>:-O2>")
 # resolved through eglGetProcAddress instead of linked, so one binary runs on
 # a GLES2-only device and a GLES3 one alike.
 target_link_libraries(moonfin_libretro PRIVATE libretro_host android log EGL GLESv2)
+
+add_subdirectory(lookup)

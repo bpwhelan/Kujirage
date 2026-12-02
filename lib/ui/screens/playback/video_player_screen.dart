@@ -28,6 +28,9 @@ import '../../../data/utils/server_trickplay.dart';
 import '../../../data/utils/trickplay_headers.dart';
 import '../../../playback/now_playing_artwork.dart';
 import '../../../playback/subtitle_style.dart';
+import '../../../playback/subtitle_cue_loader.dart';
+import '../../widgets/playback/kujirage_captions.dart';
+import '../../widgets/playback/kujirage_lookup.dart';
 import '../../../playback/subtitle_view_config.dart';
 import '../../../playback/system_volume.dart';
 import '../../../util/fullscreen_helper.dart';
@@ -3793,6 +3796,42 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       .get(UserPreferences.appleTvClickpadSeekMode)
       .allowsSeek(controlsVisible: _controlsVisible, playing: !_state.isPaused);
 
+  bool _lookupOpen = false;
+
+  Widget _buildLookupCaptions() {
+    final backend = _activeBackend!;
+    final item = _queue.currentItem;
+    final stream = _manager.subtitleStreamIndex;
+    final source = _manager.currentResolution;
+    return KujirageCaptions(
+      key: ValueKey((backend, source?.mediaSourceId, stream)),
+      backend: backend,
+      style: _buildSubtitleConfig(),
+      loadCues: () => SubtitleCueLoader.load(_manager, stream,
+        client: item is AggregatedItem ? _clientForItem(item) : null,
+        itemId: item is AggregatedItem ? item.id : null,
+      ),
+      onTap: (sentence, offset) async {
+        if (_lookupOpen || _isInPiP) return;
+        _lookupOpen = true;
+        final resume = _state.isPlaying;
+        bool sameItem() => identical(backend, _activeBackend) &&
+            identical(item, _queue.currentItem);
+        try {
+          if (resume) await _manager.pause();
+          if (!mounted || !sameItem()) return;
+          await showDialog<void>(context: context, builder: (_) => LookupPopup(sentence: sentence, offset: offset));
+        } finally {
+          _lookupOpen = false;
+          if (mounted && resume && sameItem() && ModalRoute.of(context)?.isCurrent == true &&
+              WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+            await _manager.resume();
+          }
+        }
+      },
+    );
+  }
+
   SubtitleViewConfiguration _buildSubtitleConfig() =>
       buildSubtitleViewConfiguration(
         context: context,
@@ -4485,6 +4524,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           child: ColoredBox(color: Colors.black),
                         ),
                       _buildPausedDescriptionOverlay(),
+                      if (PlatformDetection.isAndroid && !PlatformDetection.isTV &&
+                          !_castOwnsTransport && !_isOsdLocked && !_isCurrentPreroll &&
+                          (_activeMediaKitBackend != null || _activeMedia3Backend != null))
+                        _buildLookupCaptions(),
                       if (_controlsVisible &&
                           !_isOsdLocked &&
                           !hideOsdForPreroll)

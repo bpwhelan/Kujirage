@@ -3487,6 +3487,28 @@ class Media3VideoView(
                     result.success(null)
                 }
 
+                "lookupCaption" -> {
+                    val ass = subtitleTrackEnabled && selectedSubtitleIsAss
+                    val text = if (ass) {
+                        val track = collectTracks(C.TRACK_TYPE_TEXT).firstOrNull {
+                            trackSelector.isPrimaryTrackSelected(it.group, it.trackIndex)
+                        }
+                        track?.let {
+                            assOverlayView?.captionAt(it.group.getFormat(it.trackIndex).id, player.currentPosition)
+                        }.orEmpty()
+                    } else player.currentCues.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
+                    result.success(mapOf(
+                        "text" to text,
+                        "ass" to ass,
+                        "positionMs" to player.currentPosition,
+                    ))
+                }
+
+                "setLookupCaptionHidden" -> {
+                    subtitleView.alpha = if (call.arguments == true) 0f else 1f
+                    result.success(null)
+                }
+
                 "getState" -> {
                     result.success(stateMap())
                 }

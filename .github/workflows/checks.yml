@@ -62,6 +62,8 @@ jobs:
     name: tests (${{ matrix.suite }})
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: ${{ matrix.suite == 'kotlin' && 'recursive' || 'false' }}
 
       # Read from build.yml rather than kept here too, so a Flutter upgrade
       # there can't leave the tests on the old one.
