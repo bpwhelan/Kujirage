@@ -36,7 +36,7 @@ private class Anki(
         val result =
             lookupHttp.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "AnkiConnect returned HTTP " + response.code }
-                JSONObject(response.body.string())
+                JSONObject(checkNotNull(response.body) { "Empty HTTP response" }.string())
             }
         check(result.has("error") && result.isNull("error")) { result.optString("error", "Invalid AnkiConnect response") }
         return result.get("result")

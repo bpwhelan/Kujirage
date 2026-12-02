@@ -116,7 +116,7 @@ internal class JapaneseDictionaries(
     ) = import(name) { file ->
         lookupHttp.newCall(Request.Builder().url(url).build()).execute().use { response ->
             check(response.isSuccessful) { "Download returned HTTP " + response.code }
-            response.body.byteStream().use { copy(it, file) }
+            checkNotNull(response.body) { "Empty HTTP response" }.byteStream().use { copy(it, file) }
         }
     }
 

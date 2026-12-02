@@ -45,7 +45,7 @@ internal class LookupConfig(
                         .build()
                 lookupHttp.newCall(request).execute().use { response ->
                     check(response.isSuccessful) { "Nagare returned HTTP " + response.code }
-                    JSONObject(response.body.string()).getJSONObject("anki")
+                    JSONObject(checkNotNull(response.body) { "Empty HTTP response" }.string()).getJSONObject("anki")
                 }
             }
         check(base == get("nagare").toHttpUrlOrNull()) { "Nagare address changed. Import again." }
