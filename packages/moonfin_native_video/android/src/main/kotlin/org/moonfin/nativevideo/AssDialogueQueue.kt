@@ -24,7 +24,7 @@ class AssDialogueQueue {
     // Matroska chunks include neither a Dialogue prefix nor timestamps in
     // their nine fields. The extractor supplies their actual time separately.
     private val captions = mutableMapOf<String?, LinkedHashMap<Pair<Long, String>, Caption>>()
-    private val overrides = Regex("""\{[^}]*}""")
+    private val overrides = Regex("""\{[^}]*\}""")
 
     @Synchronized
     private fun remember(line: Line) {

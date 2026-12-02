@@ -559,7 +559,7 @@ class _ServerSelectScreenState extends State<ServerSelectScreen> {
       footer: Padding(
         padding: const EdgeInsets.only(top: 16),
         child: Text(
-          l10n.appVersionFooter(AppBeta.label(_deviceInfo.appVersion)),
+          'Kujirage · ${l10n.versionValue(AppBeta.label(_deviceInfo.appVersion))}',
           style: Theme.of(
             context,
           ).textTheme.bodySmall?.copyWith(color: _loginForeground(0.4)),
