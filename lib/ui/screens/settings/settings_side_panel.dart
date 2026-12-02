@@ -109,6 +109,7 @@ import 'home_rows_image_type_screen.dart';
 import 'emulator_cores_screen.dart';
 import 'achievements_screen.dart';
 import 'downloaded_games_screen.dart';
+import 'kujirage_lookup_settings.dart';
 import 'library_order_screen.dart';
 import 'library_settings_screen.dart';
 import 'media_bar_settings_screen.dart';
@@ -177,6 +178,12 @@ Widget playerSettingsScreenForTesting() => const _VideoPlaybackScreen();
 
 bool get _showThemeEditorEntry =>
     PlatformDetection.isWeb && webRuntimeConfig.pluginMode;
+
+bool get _showKujirageSettings =>
+    PlatformDetection.isAndroid && !PlatformDetection.isTV;
+
+const _kujirageSettingsDescription =
+    'Japanese dictionaries, Nagare and AnkiConnect';
 
 /// Whether Integrations has anything to show: Seerr, which a signed-in server
 /// with the Moonfin plugin could offer, or the calendar and achievements,
@@ -604,6 +611,13 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
         () => const _AccountScreen(),
         preview: false,
       ),
+      if (_showKujirageSettings)
+        _SettingsCategory(
+          KujirageLookupSettings.title,
+          _kujirageSettingsDescription,
+          () => const KujirageLookupSettings(),
+          preview: false,
+        ),
       _SettingsCategory(
         l10n.general,
         l10n.settingsGeneralSubtitle,
@@ -1021,6 +1035,12 @@ class _SettingsSidePanelState extends ConsumerState<SettingsSidePanel>
       l10n: l10n,
       showAdmin: showAdmin,
       showThemeEditor: _showThemeEditorEntry,
+      openKujirage: () {
+        _searchController.clear();
+        _selectCategory(
+          _categories.indexWhere((c) => c.title == KujirageLookupSettings.title),
+        );
+      },
       push: (screen) {
         final navigatorContext = _listNavKey.currentContext;
         _searchController.clear();

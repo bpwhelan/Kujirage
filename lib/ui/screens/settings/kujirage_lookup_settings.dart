@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../widgets/playback/kujirage_lookup.dart';
+import 'settings_app_bar.dart';
 
 class KujirageLookupSettings extends StatefulWidget {
   const KujirageLookupSettings({super.key});
+  static const title = 'Kujirage';
   @override
   State<KujirageLookupSettings> createState() => _LookupSettingsState();
 }
@@ -128,7 +130,10 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
         Map<String, dynamic>.from(row as Map),
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Japanese lookup')),
+      appBar: buildSettingsAppBar(
+        context,
+        const Text(KujirageLookupSettings.title),
+      ),
       body: SafeArea(
         child: ListView(
           children: [

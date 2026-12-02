@@ -119,6 +119,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
   required bool showThemeEditor,
   required void Function(Widget screen) push,
   required VoidCallback openAdmin,
+  required VoidCallback openKujirage,
   required VoidCallback openThemeEditor,
 }) {
   final prefs = GetIt.instance<UserPreferences>();
@@ -477,6 +478,17 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
   );
 
   final entries = <_SettingsSearchEntry>[
+    if (_showKujirageSettings)
+      _SettingsSearchEntry(
+        id: 'kujirage',
+        title: KujirageLookupSettings.title,
+        subtitle: _kujirageSettingsDescription,
+        icon: Icons.translate,
+        onOpen: openKujirage,
+        matchText:
+            '${KujirageLookupSettings.title} $_kujirageSettingsDescription '
+            'dictionary subtitle lookup Yomitan Jitendex frequency mining deck',
+      ),
     if (showAdmin)
       _SettingsSearchEntry(
         id: 'admin',

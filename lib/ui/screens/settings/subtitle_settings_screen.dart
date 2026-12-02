@@ -16,7 +16,6 @@ import '../../widgets/settings/settings_preview_scope.dart';
 import '../../widgets/settings/clean_settings_typography.dart';
 import 'settings_app_bar.dart';
 import 'subtitle_customization_screen.dart';
-import 'kujirage_lookup_settings.dart';
 import '../../widgets/focus/request_initial_focus.dart';
 
 class SubtitleSettingsScreen extends StatelessWidget {
@@ -50,14 +49,6 @@ class SubtitleSettingsScreen extends StatelessWidget {
                 SettingsSectionHeader(l10n.general),
                 adaptiveListSection(
                   children: [
-                    if (PlatformDetection.isAndroid && !PlatformDetection.isTV)
-                      ListTile(
-                        leading: const Icon(Icons.translate),
-                        title: const Text('Japanese lookup'),
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                          builder: (_) => const KujirageLookupSettings(),
-                        )),
-                      ),
                     EnumPreferenceTile<SubtitleMode>(
                       preference: UserPreferences.subtitleMode,
                       title: l10n.subtitleMode,
