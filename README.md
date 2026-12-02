@@ -1,5 +1,7 @@
 # Kujirage
 
+<img src="assets/icons/app_icon.png" alt="Kujirage whale and jellyfish emblem" width="112" height="112">
+
 Kujirage is an Android phone and tablet fork of Moonfin for looking up Japanese while watching. Tap a character in a Japanese text subtitle to pause and open the local dictionary. Tap another character in the popup to change the selection. **Exact character** starts the lookup at that character, including inside a compound. Close the popup to return to playback.
 
 **Settings → Playback → Subtitles → Japanese lookup** manages dictionaries and optional mining. First launch installs Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. You can also import a Yomitan ZIP from storage or a URL, change dictionary priority or disable individual dictionaries.
