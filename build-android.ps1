@@ -42,8 +42,14 @@ $apkSource = Join-Path $repoRoot "build\app\outputs\flutter-apk\app-mobile-relea
 $apkOutput = Join-Path $repoRoot "Kujirage_Android_v$appVersion.apk"
 $checkerScript = Join-Path $repoRoot "scripts\check-android-16kb-pages.sh"
 
+$previousWindows = $env:FLUTTER_WINDOWS
+$previousLinux = $env:FLUTTER_LINUX
 Push-Location $repoRoot
 try {
+  # Finish Android registration on Windows hosts without desktop symlink privileges.
+  $env:FLUTTER_WINDOWS = 'false'
+  $env:FLUTTER_LINUX = 'false'
+
   Write-Host "Kujirage version: $appVersion"
 
   Write-Host "Cleaning previous Flutter outputs..."
@@ -92,5 +98,7 @@ try {
   Write-Host "APK copied to root:" $apkOutput
 }
 finally {
+  $env:FLUTTER_WINDOWS = $previousWindows
+  $env:FLUTTER_LINUX = $previousLinux
   Pop-Location
 }
