@@ -6,7 +6,7 @@ Kujirage is an Android phone and tablet fork of Moonfin for looking up Japanese 
 
 Enter a Nagare URL and tap **Import Anki settings** to copy its AnkiConnect address and sentence field. Mining creates a text note directly through AnkiConnect. Nagare handles its own media enhancement independently.
 
-To build the Android APK, clone this repository with `git clone --recurse-submodules` (or run `git submodule update --init --recursive` in an existing checkout), then run `flutter build apk --flavor mobile --release --dart-define=DISTRIBUTION_CHANNEL=apk`. The local dictionary engine is [hoshidicts](https://github.com/Manhhao/hoshidicts), pinned to the revision used by Kujirage TV.
+To build the Android APK, clone this repository with `git clone --recurse-submodules` (or run `git submodule update --init --recursive` in an existing checkout), then run `flutter build apk --flavor mobile --release --dart-define=DISTRIBUTION_CHANNEL=apk`. On Windows, `.\build-android.ps1` also configures Flutter to generate the Android plugin registry without desktop symlink privileges. The local dictionary engine is [hoshidicts](https://github.com/Manhhao/hoshidicts), pinned to the revision used by Kujirage TV.
 
 ## Upstream Moonfin
 
