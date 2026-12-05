@@ -18,7 +18,9 @@ class AppUpdateBanner extends StatefulWidget {
   /// [AppUpdateService]'s cooldown-respecting check.
   final Future<DesktopUpdateInfo?> Function()? checkForUpdate;
 
-  const AppUpdateBanner({super.key, this.checkForUpdate});
+  final void Function(DesktopUpdateInfo)? onDownload;
+
+  const AppUpdateBanner({super.key, this.checkForUpdate, this.onDownload});
 
   @override
   State<AppUpdateBanner> createState() => _AppUpdateBannerState();
@@ -107,12 +109,17 @@ class _AppUpdateBannerState extends State<AppUpdateBanner>
             label: l10n.download,
             tint: tint,
             onTap: () {
-              unawaited(
-                launchUrl(
-                  update.downloadUri,
-                  mode: LaunchMode.externalApplication,
-                ),
-              );
+              final onDownload = widget.onDownload;
+              if (onDownload != null) {
+                onDownload(update);
+              } else {
+                unawaited(
+                  launchUrl(
+                    update.downloadUri,
+                    mode: LaunchMode.externalApplication,
+                  ),
+                );
+              }
               unawaited(_dismiss());
             },
           ),

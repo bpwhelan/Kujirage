@@ -290,6 +290,11 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
               'Leave blank to disable mining',
             ),
             _field('ankiKey', 'API key', 'Optional'),
+            SwitchListTile(
+              title: const Text('Allow duplicate Anki notes'),
+              value: _settings['allowDuplicate'] as bool? ?? true,
+              onChanged: (value) => _call('setAllowDuplicate', value),
+            ),
             _field('deck', 'Deck', 'Automatic'),
             _field('model', 'Note type', 'Senren, Lapis, Kiku or Basic'),
             _field('tags', 'Tags', 'kujirage'),

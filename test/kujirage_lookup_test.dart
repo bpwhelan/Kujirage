@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moonfin/ui/screens/settings/kujirage_lookup_settings.dart';
 import 'package:moonfin/ui/widgets/playback/kujirage_lookup.dart';
 import 'package:moonfin/ui/widgets/playback/kujirage_remote.dart';
 
@@ -16,6 +17,49 @@ void main() {
     expect(saved.inPopup(LogicalKeyboardKey.arrowLeft), LookupButton.next);
     expect(saved.inPopup(LogicalKeyboardKey.numpadEnter), LookupButton.mine);
     expect(saved.inPopup(LogicalKeyboardKey.escape), LookupButton.exit);
+  });
+
+  testWidgets('duplicate Anki mining defaults to on and the switch saves changes', (
+    tester,
+  ) async {
+    bool? allowDuplicate;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(lookupChannel, (call) async {
+      switch (call.method) {
+        case 'settings':
+          return {'allowDuplicate': ?allowDuplicate};
+        case 'dictionaries':
+          return {'installed': []};
+        case 'setAllowDuplicate':
+          allowDuplicate = call.arguments as bool;
+          return null;
+        default:
+          throw MissingPluginException(call.method);
+      }
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(lookupChannel, null),
+    );
+
+    await tester.pumpWidget(const MaterialApp(home: KujirageLookupSettings()));
+    final setting = find.widgetWithText(
+      SwitchListTile,
+      'Allow duplicate Anki notes',
+    );
+    await tester.scrollUntilVisible(setting, 200);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(setting).value, isTrue);
+
+    await tester.tap(setting);
+    await tester.pumpAndSettle();
+    expect(allowDuplicate, isFalse);
+    expect(tester.widget<SwitchListTile>(setting).value, isFalse);
+
+    await tester.tap(setting);
+    await tester.pumpAndSettle();
+    expect(allowDuplicate, isTrue);
+    expect(tester.widget<SwitchListTile>(setting).value, isTrue);
   });
 
   testWidgets(

@@ -35,11 +35,13 @@ class DesktopUpdateInfo {
   /// when there is no single asset to pick (e.g. Linux).
   final Uri downloadUri;
   final String releaseNotesUrl;
+  final String? digest;
 
   const DesktopUpdateInfo({
     required this.version,
     required this.downloadUri,
     required this.releaseNotesUrl,
+    this.digest,
   });
 }
 
@@ -161,13 +163,16 @@ class AppUpdateService {
       );
     }
 
-    await _store.setString(_lastNotifiedVersionKey, release.version);
-
     final asset = _selectAsset(release.assets);
+    if (AppDistribution.channel == DistributionChannel.apk && asset == null) {
+      return const DesktopUpdateCheckResult(status: DesktopUpdateCheckStatus.checkFailed);
+    }
+    await _store.setString(_lastNotifiedVersionKey, release.version);
     return DesktopUpdateCheckResult(
       status: DesktopUpdateCheckStatus.updateAvailable,
       update: DesktopUpdateInfo(
         version: release.version,
+        digest: asset?.digest,
         downloadUri: asset != null
             ? Uri.parse(asset.downloadUrl)
             : Uri.parse(release.releaseNotesUrl),
@@ -241,7 +246,9 @@ class AppUpdateService {
           if (name == null || name.isEmpty || downloadUrl == null || downloadUrl.isEmpty) {
             continue;
           }
-          assets.add(_ReleaseAsset(name: name, downloadUrl: downloadUrl));
+          assets.add(_ReleaseAsset(
+            name: name, downloadUrl: downloadUrl, digest: asset['digest'] as String?,
+          ));
         }
       }
 
@@ -260,7 +267,7 @@ class AppUpdateService {
 
     switch (AppDistribution.channel) {
       case DistributionChannel.apk:
-        return _firstByExtension(assets, const ['.apk']);
+        return assets.where((asset) => asset.name == 'Kujirage-Android.apk').firstOrNull;
       case DistributionChannel.macosDmg:
         return _firstByExtension(assets, const ['.dmg']);
       case DistributionChannel.windows:
@@ -374,5 +381,7 @@ class _ReleaseAsset {
   final String name;
   final String downloadUrl;
 
-  const _ReleaseAsset({required this.name, required this.downloadUrl});
+  final String? digest;
+
+  const _ReleaseAsset({required this.name, required this.downloadUrl, this.digest});
 }

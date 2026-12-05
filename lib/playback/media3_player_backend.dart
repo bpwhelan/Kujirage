@@ -262,8 +262,13 @@ class Media3PlayerBackend extends PlayerBackend
 
   Future<Map<dynamic, dynamic>?> lookupCaption() => _invoke<Map<dynamic, dynamic>>('lookupCaption');
 
-  Future<void> setLookupCaptionHidden(bool hidden) async {
-    await _invoke<void>('setLookupCaptionHidden', hidden);
+  List<int>? _lookupAssRanges;
+
+  /// Null restores native captions. Each pair bounds a tappable sidecar ASS
+  /// interval in milliseconds; embedded cues are identified by the player.
+  Future<void> setLookupCaptions(List<int>? assRanges) async {
+    _lookupAssRanges = assRanges;
+    await _invoke<void>('setLookupCaptions', assRanges);
   }
 
   Future<void> _ensureActivityStarted() async {
@@ -431,6 +436,9 @@ class Media3PlayerBackend extends PlayerBackend
       case 'subtitleRendererModeChanged':
         _requestedSubtitleRendererMode = _modeFromWire(map['requestedMode']);
       case 'viewReady':
+        if (_lookupAssRanges != null) {
+          unawaited(setLookupCaptions(_lookupAssRanges));
+        }
         if (_tracksReadyCompleter != null &&
             !_tracksReadyCompleter!.isCompleted &&
             _tracksKnown) {

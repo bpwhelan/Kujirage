@@ -24,6 +24,10 @@ internal class LookupConfig(
         get() = prefs.getBoolean("enabled", true)
         set(value) = prefs.edit { putBoolean("enabled", value) }
 
+    var allowDuplicate: Boolean
+        get() = prefs.getBoolean("allowDuplicate", true)
+        set(value) = prefs.edit { putBoolean("allowDuplicate", value) }
+
     val miningConfigured: Boolean get() = get("anki").isNotBlank()
 
     suspend fun importAnkiSettings() {

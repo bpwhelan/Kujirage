@@ -11201,6 +11201,11 @@
 
   "nextEpisode": "Next Episode",
   "moreFromThisSeason": "More From This Season",
+  "previousSubtitle": "Previous subtitle",
+  "nextSubtitle": "Next subtitle",
+  "noPreviousSubtitle": "Already at the first subtitle",
+  "noNextSubtitle": "No later subtitle",
+  "subtitleTimingUnavailable": "Could not read the timing for this subtitle track",
   "playerTooltipPlaybackSpeed": "Playback speed",
   "@playerTooltipPlaybackSpeed": {
     "description": "Tooltip label for playback speed control in player"

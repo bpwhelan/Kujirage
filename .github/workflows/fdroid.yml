@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   publish:
+    if: github.repository == 'Moonfin-Client/Moonfin-Core'
     runs-on: ubuntu-26.04
     defaults:
       run:

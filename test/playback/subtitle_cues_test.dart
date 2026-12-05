@@ -2,6 +2,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moonfin/playback/subtitle_cues.dart';
 
 void main() {
+  group('subtitle navigation', () {
+    const lines = [
+      SubtitleCue(1, 2, 'one'),
+      SubtitleCue(3.25, 3.5, 'two'),
+      SubtitleCue(3.25, 4, 'also two'),
+      SubtitleCue(3.6, 3.8, ''),
+      SubtitleCue(5.1234, 7, 'three'),
+    ];
+    int? seek(int ms, {bool next = false, double delay = 0}) =>
+        adjacentSubtitleStart(lines, Duration(milliseconds: ms),
+            forward: next, delaySeconds: delay)?.inMilliseconds;
+
+    test('previous skips the whole current line, including coincident lines', () {
+      expect(seek(3250), 1000);
+      expect(seek(3900), 1000);
+      expect(seek(6500), 3250);
+      expect(seek(seek(6500)!), 1000);
+      expect(seek(1500), isNull);
+    });
+    test('gaps and boundaries select the closest line in that direction', () {
+      expect(seek(4000), 3250);
+      expect(seek(4000, next: true), 5124);
+      expect(seek(3250, next: true), 5124);
+      expect(seek(5124, next: true), isNull);
+      expect(seek(8000), 5124);
+      expect(seek(0), isNull);
+      expect(seek(0, next: true), 1000);
+    });
+    test('accounts for positive and negative subtitle delay', () {
+      expect(seek(4100, delay: 0.5), 1500);
+      expect(seek(3000, delay: -0.5), 500);
+      expect(seek(4200, next: true, delay: -0.5), 4624);
+      expect(seek(0, delay: -1.5, next: true), 1750);
+    });
+  });
+
   group('parseSubtitleText', () {
     test('reads SRT, with hours and comma fractions, and drops markup', () {
       final cues = parseSubtitleText(

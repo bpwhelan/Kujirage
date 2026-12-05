@@ -38,6 +38,7 @@ import 'preference/preference_constants.dart' show GlassSettledQuality;
 import 'preference/user_preferences.dart';
 import 'syncplay/syncplay_manager.dart';
 import 'ui/navigation/app_router.dart';
+import 'ui/widgets/app_update_dialog.dart';
 import 'ui/navigation/deferred_route_pop.dart';
 import 'ui/navigation/deep_link_navigator.dart';
 import 'ui/navigation/destinations.dart';
@@ -292,13 +293,17 @@ class _MoonfinAppState extends State<MoonfinApp> {
                                   _ConnectivityListener(
                                     child: child ?? const SizedBox.shrink(),
                                   ),
-                                  const Align(
+                                  Align(
                                     alignment: Alignment.topCenter,
                                     child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        OfflineBanner(),
-                                        AppUpdateBanner(),
+                                        const OfflineBanner(),
+                                        AppUpdateBanner(onDownload: (update) {
+                                          final nav = appRouter.routerDelegate.navigatorKey.currentState;
+                                          final ctx = nav?.overlay?.context;
+                                          if (ctx != null) unawaited(downloadAppUpdate(ctx, update));
+                                        }),
                                       ],
                                     ),
                                   ),

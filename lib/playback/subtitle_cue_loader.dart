@@ -20,9 +20,9 @@ abstract final class SubtitleCueLoader {
     ),
   );
 
-  // The last track's lines, so opening the delay again shows them at once.
-  static String? _loadedKey;
-  static List<SubtitleCue>? _loadedCues;
+  // A translation reads two tracks from one source. Share pending and completed
+  // reads for the lifetime of that playback resolution.
+  static final _tracks = Expando<Map<(String?, String?, int), Future<List<SubtitleCue>?>>>();
 
   /// The lines of track [streamIndex] of what [manager] is playing. Null at
   /// once for a track that can't have any, and null later when they can't be
@@ -42,22 +42,27 @@ abstract final class SubtitleCueLoader {
     ).firstOrNull;
     if (stream == null || !isTextSubtitleStream(stream)) return null;
 
-    final key = '${client?.baseUrl}|${resolution.mediaSourceId}|$streamIndex';
-    final known = _loadedCues;
-    if (key == _loadedKey && known != null) return SynchronousFuture(known);
+    final tracks = _tracks[resolution] ??= {};
+    final key = (client?.baseUrl, itemId, streamIndex);
+    final known = tracks[key];
+    if (known != null) return known;
 
     final file = [
       ...resolution.externalSubtitles,
       ...resolution.embeddedTextSubtitles,
     ].where((s) => s.streamIndex == streamIndex).firstOrNull;
-    return () async {
+    return tracks[key] = () async {
       try {
         final cues = await _fetch(resolution, file, client, itemId, streamIndex);
-        if (cues == null || cues.isEmpty) return null;
+        if (cues == null || cues.isEmpty) {
+          tracks.remove(key);
+          return null;
+        }
         cues.sort((a, b) => a.start.compareTo(b.start));
-        _loadedKey = key;
-        return _loadedCues = cues;
+        tracks[key] = SynchronousFuture(cues);
+        return cues;
       } catch (_) {
+        tracks.remove(key);
         return null;
       }
     }();

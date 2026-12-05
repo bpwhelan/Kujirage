@@ -1,4 +1,7 @@
 import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:path_provider/path_provider.dart';
@@ -11,8 +14,8 @@ import 'track_selector_dialog.dart';
 
 /// Checks for an update and shows the dialog or an appropriate snackbar.
 Future<void> checkAndShowUpdateResult(BuildContext context) async {
-  final result =
-      await GetIt.instance<AppUpdateService>().checkForUpdateNowDetailed();
+  final result = await GetIt.instance<AppUpdateService>()
+      .checkForUpdateNowDetailed();
   if (!context.mounted) return;
 
   final update = result.update;
@@ -25,9 +28,11 @@ Future<void> checkAndShowUpdateResult(BuildContext context) async {
   final message = switch (result.status) {
     DesktopUpdateCheckStatus.upToDate => l10n.youAreUpToDate,
     DesktopUpdateCheckStatus.checkFailed => l10n.couldNotCheckForUpdates,
-    DesktopUpdateCheckStatus.unsupportedPlatform => l10n.updateChecksNotSupported,
+    DesktopUpdateCheckStatus.unsupportedPlatform =>
+      l10n.updateChecksNotSupported,
     DesktopUpdateCheckStatus.managedByStore => l10n.updateChecksNotSupported,
-    DesktopUpdateCheckStatus.disabledByPreference => l10n.updateNotificationsDisabled,
+    DesktopUpdateCheckStatus.disabledByPreference =>
+      l10n.updateNotificationsDisabled,
     DesktopUpdateCheckStatus.rateLimited => l10n.pleaseWaitBeforeChecking,
     DesktopUpdateCheckStatus.alreadyNotified => l10n.latestUpdateAlreadyShown,
     DesktopUpdateCheckStatus.updateAvailable => l10n.updateAvailable,
@@ -50,7 +55,7 @@ Future<void> showAppUpdateDialog(
     builder: (ctx) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (!PlatformDetection.isTV)
+        if (!PlatformDetection.isTV || Platform.isAndroid)
           _UpdateOption(
             icon: Icons.download_rounded,
             label: l10n.download,
@@ -67,128 +72,145 @@ Future<void> showAppUpdateDialog(
 
   if (choice == null || !context.mounted) return;
 
-  if (choice == 'download' &&
-      Platform.isWindows &&
-      update.downloadUri.isScheme('https')) {
-    await _downloadAndInstallWindowsUpdate(context, update);
-    return;
+  if (choice == 'download') {
+    await downloadAppUpdate(context, update);
+  } else {
+    await launchUrl(
+      Uri.parse(update.releaseNotesUrl),
+      mode: LaunchMode.externalApplication,
+    );
   }
-
-  final uri =
-      choice == 'notes' ? Uri.parse(update.releaseNotesUrl) : update.downloadUri;
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
-Future<void> _downloadAndInstallWindowsUpdate(
+Future<void> downloadAppUpdate(
   BuildContext context,
   DesktopUpdateInfo update,
 ) async {
-  final l10n = AppLocalizations.of(context);
-  final valueNotifier = ValueNotifier<double>(0.0);
-  final errorNotifier = ValueNotifier<String?>(null);
-
-  showStyledPlayerDialog<void>(
+  if (!(Platform.isAndroid || Platform.isWindows) ||
+      !update.downloadUri.isScheme('https')) {
+    await launchUrl(update.downloadUri, mode: LaunchMode.externalApplication);
+    return;
+  }
+  await showStyledPlayerDialog<void>(
     context,
-    title: l10n.updating,
+    title: AppLocalizations.of(context).updating,
     barrierDismissible: false,
-    builder: (dialogContext) => PopScope(
-      canPop: false,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        child: AnimatedBuilder(
-          animation: Listenable.merge([valueNotifier, errorNotifier]),
-          builder: (context, child) {
-            final error = errorNotifier.value;
-            if (error != null) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    error,
-                    style: const TextStyle(color: Colors.redAccent, fontSize: 14),
-                  ),
-                  const SizedBox(height: 16),
-                  Align(
-                    alignment: Alignment.bottomRight,
-                    child: TextButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      child: Text(
-                        l10n.close,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            }
-
-            final progress = valueNotifier.value;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LinearProgressIndicator(
-                  value: progress,
-                  backgroundColor: Colors.white24,
-                  valueColor: const AlwaysStoppedAnimation<Color>(Colors.blueAccent),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  '${(progress * 100).toStringAsFixed(0)}%',
-                  style: const TextStyle(color: Colors.white70, fontSize: 14),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    ),
+    builder: (_) => _UpdateDownload(update: update),
   );
+}
 
-  try {
-    final tempDir = await getTemporaryDirectory();
-    final file = File('${tempDir.path}${Platform.pathSeparator}moonfin_updater.exe');
-    if (await file.exists()) {
-      await file.delete();
-    }
+class _UpdateDownload extends StatefulWidget {
+  const _UpdateDownload({required this.update});
 
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
+  final DesktopUpdateInfo update;
 
+  @override
+  State<_UpdateDownload> createState() => _UpdateDownloadState();
+}
+
+class _UpdateDownloadState extends State<_UpdateDownload> {
+  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  double? _progress;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _download();
+  }
+
+  @override
+  void dispose() {
+    _client.close(force: true);
+    super.dispose();
+  }
+
+  Future<void> _download() async {
+    File? partial;
     try {
-      final request = await client.getUrl(update.downloadUri);
-      final response = await request.close();
-
-      if (response.statusCode != 200) {
-        throw Exception('Server returned status code ${response.statusCode}');
+      final cache = await getTemporaryDirectory();
+      final dir = await Directory('${cache.path}/updates')
+          .create(recursive: true);
+      final file = File(
+        '${dir.path}/${Platform.isAndroid ? "Kujirage.apk" : "moonfin_updater.exe"}',
+      );
+      final staging = File(
+        '${file.path}.${DateTime.now().microsecondsSinceEpoch}.part',
+      );
+      partial = staging;
+      final request = await _client.getUrl(widget.update.downloadUri);
+      final response = await request.close().timeout(
+        const Duration(seconds: 30),
+      );
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException('Download returned ${response.statusCode}');
       }
 
-      final contentLength = response.contentLength;
-      var downloaded = 0;
-      final sink = file.openWrite();
-
-      await for (final chunk in response) {
-        sink.add(chunk);
-        downloaded += chunk.length;
-        if (contentLength > 0) {
-          valueNotifier.value = downloaded / contentLength;
+      final length = response.contentLength;
+      var received = 0;
+      final stream = response.timeout(const Duration(seconds: 30)).map((chunk) {
+        received += chunk.length;
+        if (mounted && length > 0) {
+          setState(() => _progress = received / length);
         }
+        return chunk;
+      });
+      await stream.pipe(staging.openWrite());
+      if (!mounted) return;
+      if (received == 0 || (length >= 0 && length != received)) {
+        throw const FormatException('Incomplete update');
       }
-      await sink.flush();
-      await sink.close();
+      final expected = widget.update.digest;
+      if (expected != null &&
+          expected != 'sha256:${await sha256.bind(staging.openRead()).first}') {
+        throw const FormatException('Update checksum mismatch');
+      }
+      if (!mounted) return;
+      await staging.rename(file.path);
+      if (!mounted) return;
+      if (Platform.isAndroid) {
+        await const MethodChannel('kujirage/updates')
+            .invokeMethod<void>('install');
+        if (mounted) Navigator.of(context).pop();
+      } else {
+        await Process.start(file.path, [], mode: ProcessStartMode.detached);
+        exit(0);
+      }
+    } catch (e) {
+      debugPrint('In-app update failed: $e');
+      if (mounted) setState(() => _failed = true);
     } finally {
-      client.close();
+      _client.close(force: true);
+      try {
+        if (partial != null && await partial.exists()) await partial.delete();
+      } on FileSystemException catch (e) {
+        debugPrint('Could not remove partial update: $e');
+      }
     }
+  }
 
-    await Process.start(
-      file.path,
-      [],
-      mode: ProcessStartMode.detached,
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final progress = _progress;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_failed) ...[
+            Text(l10n.updateDownloadFailed),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(l10n.close),
+            ),
+          ] else ...[
+            LinearProgressIndicator(value: progress),
+            if (progress != null) Text('${(progress * 100).round()}%'),
+          ],
+        ],
+      ),
     );
-    exit(0);
-  } catch (e) {
-    debugPrint('Windows in-app update failed: $e');
-    errorNotifier.value = l10n.updateDownloadFailed;
   }
 }
 

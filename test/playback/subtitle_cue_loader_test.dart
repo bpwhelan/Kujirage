@@ -20,6 +20,7 @@ void main() {
     final srt = File('${dir.path}/sub.srt')
       ..writeAsStringSync('1\n00:00:03,000 --> 00:00:04,000\nLater\n\n'
           '2\n00:00:00,500 --> 00:00:02,000\nFirst\n');
+    final english = File('${dir.path}/english.srt');
     final manager = _Manager(StreamResolutionResult(
       streamUrl: '/local/movie.mkv',
       mediaSourceId: 'local-${dir.path}',
@@ -28,9 +29,11 @@ void main() {
       mediaStreams: const [
         {'Type': 'Subtitle', 'Index': 3, 'Codec': 'srt', 'IsExternal': true},
         {'Type': 'Subtitle', 'Index': 4, 'Codec': 'pgssub'},
+        {'Type': 'Subtitle', 'Index': 5, 'Codec': 'srt', 'IsExternal': true},
       ],
       externalSubtitles: [
         ExternalSubtitle(deliveryUrl: srt.path, codec: 'srt', streamIndex: 3),
+        ExternalSubtitle(deliveryUrl: english.path, codec: 'srt', streamIndex: 5),
       ],
     ));
     addTearDown(manager.dispose);
@@ -40,5 +43,11 @@ void main() {
     // An image track, or none at all, has nothing to load.
     expect(SubtitleCueLoader.load(manager, 4), isNull);
     expect(SubtitleCueLoader.load(manager, null), isNull);
+    // A failed English read can be retried, and reading the second track
+    // keeps the primary's timing available for subsequent peeks.
+    expect(await SubtitleCueLoader.load(manager, 5), isNull);
+    english.writeAsStringSync('1\n00:00:00,500 --> 00:00:02,000\nHello\n');
+    expect((await SubtitleCueLoader.load(manager, 5))?.single.text, 'Hello');
+    expect(await SubtitleCueLoader.load(manager, 3), same(cues));
   });
 }

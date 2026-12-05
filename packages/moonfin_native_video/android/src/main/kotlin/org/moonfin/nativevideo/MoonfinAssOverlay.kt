@@ -195,6 +195,11 @@ class MoonfinAssOverlayView(
         lastPresentationTimeUs?.let(::requestRender)
     }
 
+    var lookupDrawsCaption: ((Long) -> Boolean)? = null
+    private var renderedPositionMs = 0L
+    var drewNativeCaption = false
+        private set
+
     fun captionAt(trackId: String?, positionMs: Long): String =
         assDialogue.captionAt(trackId, positionMs - timeOffsetUs / 1000)
 
@@ -283,8 +288,10 @@ class MoonfinAssOverlayView(
             when {
                 // A rebuilt renderer won't compare its next frame with this one.
                 released || assHandler.render !== render -> Unit
-                generation == primaryTrackGeneration ->
+                generation == primaryTrackGeneration -> synchronized(buffers) {
+                    renderedPositionMs = (timeUs + timeOffsetUs) / 1000
                     publishFrame(frame, flattened, generation, track != null)
+                }
                 else -> retainUnconfirmedFrame(track, frame, flattened)
             }
         }
@@ -498,15 +505,23 @@ class MoonfinAssOverlayView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        // One lock for both, so acquire() can't hand this buffer out in between.
+        // Keep the cue time paired with its bitmap even if libass has already
+        // rendered ahead of the playback clock when Android draws this frame.
+        val positionMs: Long
         val composite = synchronized(buffers) {
+            positionMs = renderedPositionMs
             visibleCachedFrame()?.composite.also {
                 // A software canvas is done with the pixels when onDraw returns.
                 if (canvas.isHardwareAccelerated) buffers.markDrawn(it?.bitmap)
             }
         }
-        reportInk(composite?.ink.orEmpty())
-        if (composite == null) return
+        drewNativeCaption = composite != null &&
+            lookupDrawsCaption?.invoke(positionMs) != true
+        if (composite == null || !drewNativeCaption) {
+            reportInk(emptyList())
+            return
+        }
+        reportInk(composite.ink)
         canvas.drawBitmap(composite.bitmap, composite.left.toFloat(), composite.top.toFloat(), drawPaint)
     }
 

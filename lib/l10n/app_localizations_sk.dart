@@ -4124,8 +4124,8 @@ class AppLocalizationsSk extends AppLocalizations {
   String get preferDefaultAudioTrack => 'Uprednostniť predvolenú zvukovú stopu';
 
   @override
-  String get preferDefaultAudioTrackDescription =>
-      'Uprednostniť pôvodnú zvukovú stopu pred lokalizovaným dabingom.';
+  String get preferFileDefaultAudioTrackDescription =>
+      'Pick the track the file marks as default before matching languages.';
 
   @override
   String get preferAudioDescription => 'Uprednostniť stopy s audio popisom';
@@ -5248,6 +5248,31 @@ class AppLocalizationsSk extends AppLocalizations {
   String get mediaBarSourceRandom => 'Random';
 
   @override
+  String get mediaBarSortOrder => 'Sort Order';
+
+  @override
+  String get mediaBarSortOrderDescription =>
+      'Order in which selected media bar slides are displayed';
+
+  @override
+  String get mediaBarSortDefault => 'Source Default';
+
+  @override
+  String get mediaBarSortRandom => 'Random';
+
+  @override
+  String get mediaBarSortDateAddedNewest => 'Date Added (Newest First)';
+
+  @override
+  String get mediaBarSortDateAddedOldest => 'Date Added (Oldest First)';
+
+  @override
+  String get mediaBarSortReleaseDateNewest => 'Release Date (Newest First)';
+
+  @override
+  String get mediaBarSortReleaseDateOldest => 'Release Date (Oldest First)';
+
+  @override
   String get mediaBarNewReleaseBanner => 'New Release Banner';
 
   @override
@@ -5295,6 +5320,13 @@ class AppLocalizationsSk extends AppLocalizations {
   @override
   String get mediaBarNewMovieDetailDescription =>
       'Under New Movie, show the movie\'s tagline. With none, the label stays on its own.';
+
+  @override
+  String get mediaBarFollowedFirst => 'Followed Series First';
+
+  @override
+  String get mediaBarFollowedFirstDescription =>
+      'Series you\'ve started or marked as favorite come first.';
 
   @override
   String get moviesAndTvShows => 'Filmy a televízne relácie';
@@ -11891,6 +11923,22 @@ class AppLocalizationsSk extends AppLocalizations {
   String get moreFromThisSeason => 'Viac z tejto sezóny';
 
   @override
+  String get previousSubtitle => 'Previous subtitle';
+
+  @override
+  String get nextSubtitle => 'Next subtitle';
+
+  @override
+  String get noPreviousSubtitle => 'Already at the first subtitle';
+
+  @override
+  String get noNextSubtitle => 'No later subtitle';
+
+  @override
+  String get subtitleTimingUnavailable =>
+      'Could not read the timing for this subtitle track';
+
+  @override
   String get playerTooltipPlaybackSpeed => 'Rýchlosť prehrávania';
 
   @override
@@ -17065,6 +17113,16 @@ class AppLocalizationsSk extends AppLocalizations {
   String get detailsScreenBackdrop => 'Details Screen Backdrop';
 
   @override
+  String get shuffleBackdrops => 'Shuffle Backdrops';
+
+  @override
+  String get shuffleBackdropsDescription =>
+      'Display backdrops in server or randomized order';
+
+  @override
+  String get backdropDuration => 'Backdrop Duration';
+
+  @override
   String get detailsBackdropSize => 'Backdrop Size';
 
   @override
@@ -19068,4 +19126,27 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get sharedChangeForEveryone => 'Change for Everyone';
+
+  @override
+  String get showOriginalTitle => 'Show Original Title';
+
+  @override
+  String get showOriginalTitleDetailsDescription =>
+      'Display the original title on detail pages when it differs from the localized title';
+
+  @override
+  String get showOriginalTitleLibraryDescription =>
+      'Display the original title on library items when it differs from the localized title';
+
+  @override
+  String get originalTitleModeOff => 'Off';
+
+  @override
+  String get originalTitleModeReplace => 'Show Original Title';
+
+  @override
+  String get originalTitleModeSubtitle => 'Show as Sub-Title';
+
+  @override
+  String get originalTitleModeParentheses => 'Show in Parentheses';
 }

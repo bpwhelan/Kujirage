@@ -29,6 +29,9 @@ import '../../../data/utils/trickplay_headers.dart';
 import '../../../playback/now_playing_artwork.dart';
 import '../../../playback/subtitle_style.dart';
 import '../../../playback/subtitle_cue_loader.dart';
+import '../../../playback/subtitle_cues.dart';
+import '../../../util/subtitle_track_logic.dart';
+import '../../widgets/playback/english_subtitle_peek.dart';
 import '../../widgets/playback/kujirage_captions.dart';
 import '../../widgets/playback/kujirage_lookup.dart';
 import '../../widgets/playback/kujirage_remote.dart';
@@ -1189,6 +1192,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   @override
   void dispose() {
     if (kIsWeb) unawaited(BrowserContextMenu.enableContextMenu());
+    _englishPeekRequests.close();
     _cancelPopAfterBackKeyUp?.call();
     _trickplayLoadGeneration++;
     _hdrStatus?.removeListener(_onHdrStatusChanged);
@@ -2426,6 +2430,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   void _onPositionUpdate(Duration position) {
     if (!mounted || _isSeeking || _isRestoringPosition) return;
+    final target = _directSeekTarget;
+    if (target != null && position >= target &&
+        position - target <= _scrubSeekConvergeTolerance) {
+      _directSeekTarget = null;
+    }
     if (PlatformDetection.useNativeVideoSurface) {
       _syncSubtitleActive();
     }
@@ -3354,6 +3363,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   // stale target the next time play is pressed, so it is dropped here and
   // the seek goes straight through.
   Future<void> _seekDirect(Duration target) {
+    _englishPeekRequests.add(null);
     _dropScrubSession(resume: true);
     _directSeekTarget = target;
     _directSeekSettle?.cancel();
@@ -3804,7 +3814,18 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   bool _lookupOpen = false;
 
   LookupRemote? _lookupRemote;
-  bool _lookupButtonDown = false;
+  final _englishPeekRequests = StreamController<double?>.broadcast(sync: true);
+  ({Duration time, double position})? _lookupPress;
+
+  bool get _canPeek => !_controlsVisible && !_showNextUp && !_isOsdLocked &&
+      !_isInPiP && !_routeCovered && !_castOwnsTransport && !_isCurrentPreroll &&
+      !_isCinemaSkipVisible && !_isSeeking &&
+      (_activeMediaKitBackend != null || _activeMedia3Backend != null);
+
+  double _subtitlePosition() {
+    final backend = _activeBackend!;
+    return backend.position.inMicroseconds / 1000000 - backend.subtitleDelaySeconds;
+  }
 
   Future<void> _loadLookupRemote() async {
     final settings = await lookupChannel.invokeMapMethod<String, dynamic>('settings');
@@ -3819,17 +3840,58 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         LookupRemote.normalize(event.logicalKey) != remote.key(LookupButton.open)) {
       return KeyEventResult.ignored;
     }
-    final eligible = !_controlsVisible && !_showNextUp && !_isOsdLocked &&
-        !_isInPiP && !_routeCovered && !_castOwnsTransport && !_isCurrentPreroll &&
-        !_isCinemaSkipVisible &&
-        (_activeMediaKitBackend != null || _activeMedia3Backend != null);
-    if (event is KeyDownEvent) _lookupButtonDown = eligible;
-    if (!_lookupButtonDown) return KeyEventResult.ignored;
+    if (event is KeyDownEvent) {
+      _lookupPress = _canPeek ? (time: event.timeStamp, position: _subtitlePosition()) : null;
+    }
+    final press = _lookupPress;
+    if (press == null) return KeyEventResult.ignored;
     if (event is KeyUpEvent) {
-      _lookupButtonDown = false;
-      if (eligible && !event.synthesized) unawaited(_openLookup(remote: remote));
+      _lookupPress = null;
+      if (_canPeek && !event.synthesized) {
+        if (event.timeStamp - press.time >= remote.holdDelay) {
+          _englishPeekRequests.add(press.position);
+        } else {
+          unawaited(_openLookup(remote: remote));
+        }
+      }
     }
     return KeyEventResult.handled;
+  }
+
+  Future<void> _seekSubtitle({required bool forward}) async {
+    final backend = _activeBackend;
+    final item = _queue.currentItem;
+    final resolution = _manager.currentResolution;
+    final stream = _manager.subtitleStreamIndex;
+    if (backend == null || _castOwnsTransport || _isCurrentPreroll) return;
+    _noteViewerActivity();
+    final cues = await SubtitleCueLoader.load(_manager, stream,
+      client: item is AggregatedItem ? _clientForItem(item) : null,
+      itemId: item is AggregatedItem ? item.id : null,
+    );
+    if (!mounted ||
+        !identical(backend, _activeBackend) ||
+        !identical(item, _queue.currentItem) ||
+        _castOwnsTransport ||
+        !identical(resolution, _manager.currentResolution) ||
+        stream != _manager.subtitleStreamIndex) {
+      return;
+    }
+    if (cues == null) {
+      _showPlayerToast(AppLocalizations.of(context).subtitleTimingUnavailable);
+      return;
+    }
+    final target = adjacentSubtitleStart(
+      cues, _directSeekTarget ?? _transportPosition,
+      forward: forward, delaySeconds: backend.subtitleDelaySeconds,
+    );
+    if (target == null || (_state.duration > Duration.zero && target >= _state.duration)) {
+      final l10n = AppLocalizations.of(context);
+      _showPlayerToast(forward ? l10n.noNextSubtitle : l10n.noPreviousSubtitle);
+      return;
+    }
+    _suppressSeekPrompts();
+    await _seekDirect(target);
   }
 
   Future<String> _readRemoteCaption(PlayerBackend backend, int? stream) async {
@@ -3894,14 +3956,36 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final stream = _manager.subtitleStreamIndex;
     final source = _manager.currentResolution;
     return KujirageCaptions(
-      key: ValueKey((backend, source?.mediaSourceId, stream)),
+      key: ValueKey((backend, item is AggregatedItem ? item.id : item, source?.mediaSourceId, stream)),
       backend: backend,
+      subtitleCodec: source?.mediaStreams.where(
+        (s) => s['Type'] == 'Subtitle' && s['Index'] == stream,
+      ).firstOrNull?['Codec'] as String?,
       style: _buildSubtitleConfig(),
       loadCues: () => SubtitleCueLoader.load(_manager, stream,
         client: item is AggregatedItem ? _clientForItem(item) : null,
         itemId: item is AggregatedItem ? item.id : null,
       ),
       onTap: (sentence, offset) => _openLookup(sentence: sentence, offset: offset),
+    );
+  }
+
+  Widget _buildEnglishPeek() {
+    final item = _queue.currentItem;
+    final source = _manager.currentResolution;
+    final primary = _manager.subtitleStreamIndex;
+    final english = englishSubtitleIndex(source?.mediaStreams ?? const []);
+    return EnglishSubtitlePeek(
+      key: ValueKey((_activeBackend, item, source, primary, english)),
+      primaryIndex: primary,
+      englishIndex: english,
+      requests: _englishPeekRequests.stream,
+      readPosition: _subtitlePosition,
+      showButton: !PlatformDetection.isTV,
+      loadTrack: (index) => SubtitleCueLoader.load(_manager, index,
+        client: item is AggregatedItem ? _clientForItem(item) : null,
+        itemId: item is AggregatedItem ? item.id : null,
+      ),
     );
   }
 
@@ -4603,6 +4687,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           !_castOwnsTransport && !_isOsdLocked && !_isCurrentPreroll &&
                           (_activeMediaKitBackend != null || _activeMedia3Backend != null))
                         _buildLookupCaptions(),
+                      if (PlatformDetection.isAndroid && _canPeek)
+                        _buildEnglishPeek(),
                       if (_controlsVisible &&
                           !_isOsdLocked &&
                           !hideOsdForPreroll)
@@ -6462,6 +6548,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         final canBrowse = _canBrowseEpisodes(item);
         final hasCast = _hasCastCrew(item);
         final showSubtitleButton = _hasSubtitleChoices;
+        final canSeekSubtitles = !_castOwnsTransport && !_isCurrentPreroll &&
+            _currentPlaybackMediaStreams().any((stream) =>
+                stream['Type'] == 'Subtitle' && stream['Index'] != null &&
+                stream['Index'] == _manager.subtitleStreamIndex && isTextSubtitleStream(stream));
         final subtitleButtonIcon = _hasSubtitleStreams
             ? Icons.subtitles_outlined
             : Icons.download_rounded;
@@ -6556,6 +6646,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               extent: secondaryExtent,
               tooltip: l10n.subtitles,
             ),
+          if (canSeekSubtitles)
+            for (final button in [OsdButton.previousSubtitle, OsdButton.nextSubtitle])
+              if (shows(button))
+                button: _controlButton(
+                  button.icon,
+                  onPressed: () => _seekSubtitle(forward: button == OsdButton.nextSubtitle),
+                  size: secondaryIconSize,
+                  extent: secondaryExtent,
+                  tooltip: button.label(l10n),
+                  alwaysLabel: true,
+                ),
           if (shows(OsdButton.audio))
             OsdButton.audio: _controlButton(
               Icons.audiotrack_outlined,
@@ -7727,6 +7828,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     String? tooltip,
     FocusNode? focusNode,
     Color iconColor = Colors.white,
+    bool alwaysLabel = false,
     VoidCallback? onRightBoundary,
   }) {
     if (PlatformDetection.isTV) {
@@ -7745,7 +7847,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       child: IconButton(
         focusNode: focusNode,
         onPressed: () => _handleControlButtonPress(onPressed),
-        tooltip: PlatformDetection.useDesktopUi ? tooltip : null,
+        tooltip: alwaysLabel || PlatformDetection.useDesktopUi ? tooltip : null,
         icon: AdaptiveIcon(icon, color: iconColor, size: size),
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(),

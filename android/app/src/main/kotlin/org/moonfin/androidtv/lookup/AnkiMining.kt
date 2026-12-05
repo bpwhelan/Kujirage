@@ -105,16 +105,12 @@ private fun chooseDeck(
 internal class AnkiMining(
     private val config: LookupConfig,
 ) {
-    private val completed = mutableSetOf<Pair<String, Definition>>()
-
     suspend fun mine(
         sentence: String,
         definition: Definition,
     ): String =
         withContext(Dispatchers.IO) {
             check(config.miningConfigured) { "Mining is off" }
-            val key = sentence to definition
-            if (key in completed) return@withContext "Already mined " + definition.word
             val anki = Anki(config.get("anki"), config.get("ankiKey"))
             val (model, names) = chooseModel(anki, config.get("model"))
             val deck = chooseDeck(anki, model, config.get("deck"))
@@ -173,10 +169,9 @@ internal class AnkiMining(
                     "modelName" to model,
                     "fields" to fields,
                     "tags" to JSONArray(tags),
-                    "options" to json("allowDuplicate" to false),
+                    "options" to json("allowDuplicate" to config.allowDuplicate),
                 )
             check(anki.call("addNote", json("note" to payload)) is Number) { "Anki did not return a note ID" }
-            completed += key
             "Mined " + definition.word
         }
 }

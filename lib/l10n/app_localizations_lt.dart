@@ -3039,7 +3039,7 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String deleteAllEpisodesInSeason(String season) {
-    return 'Ištrinti visus atsisiųstus epizodus iš ${season}sezono ?';
+    return 'Ištrinti visus atsisiųstus epizodus iš $season sezono ?';
   }
 
   @override
@@ -3692,7 +3692,7 @@ class AppLocalizationsLt extends AppLocalizations {
   String get trickplayDisplayStyleStrip => 'Filmstrip';
 
   @override
-  String get trickplayModeFull => 'Full Screen';
+  String get trickplayModeFull => 'Visas ekranas';
 
   @override
   String get trickplaySettingsPreviewHint =>
@@ -4112,8 +4112,8 @@ class AppLocalizationsLt extends AppLocalizations {
   String get preferDefaultAudioTrack => 'Pirmenybė numatytajam garso takeliui';
 
   @override
-  String get preferDefaultAudioTrackDescription =>
-      'Teikti pirmenybę originaliam garso takeliui, o ne lokalizuotam įgarsinimui.';
+  String get preferFileDefaultAudioTrackDescription =>
+      'Pick the track the file marks as default before matching languages.';
 
   @override
   String get preferAudioDescription =>
@@ -4476,7 +4476,7 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String afterEpisodesAndHours(int episodes, double hours) {
-    return 'Po ${episodes}epizodų / $hours val.';
+    return 'Po $episodes epizodų / $hours val.';
   }
 
   @override
@@ -5243,6 +5243,31 @@ class AppLocalizationsLt extends AppLocalizations {
   String get mediaBarSourceRandom => 'Random';
 
   @override
+  String get mediaBarSortOrder => 'Sort Order';
+
+  @override
+  String get mediaBarSortOrderDescription =>
+      'Order in which selected media bar slides are displayed';
+
+  @override
+  String get mediaBarSortDefault => 'Source Default';
+
+  @override
+  String get mediaBarSortRandom => 'Random';
+
+  @override
+  String get mediaBarSortDateAddedNewest => 'Date Added (Newest First)';
+
+  @override
+  String get mediaBarSortDateAddedOldest => 'Date Added (Oldest First)';
+
+  @override
+  String get mediaBarSortReleaseDateNewest => 'Release Date (Newest First)';
+
+  @override
+  String get mediaBarSortReleaseDateOldest => 'Release Date (Oldest First)';
+
+  @override
   String get mediaBarNewReleaseBanner => 'New Release Banner';
 
   @override
@@ -5290,6 +5315,13 @@ class AppLocalizationsLt extends AppLocalizations {
   @override
   String get mediaBarNewMovieDetailDescription =>
       'Under New Movie, show the movie\'s tagline. With none, the label stays on its own.';
+
+  @override
+  String get mediaBarFollowedFirst => 'Followed Series First';
+
+  @override
+  String get mediaBarFollowedFirstDescription =>
+      'Series you\'ve started or marked as favorite come first.';
 
   @override
   String get moviesAndTvShows => 'Filmai ir TV laidos';
@@ -11891,6 +11923,22 @@ class AppLocalizationsLt extends AppLocalizations {
   String get moreFromThisSeason => 'Daugiau iš šio sezono';
 
   @override
+  String get previousSubtitle => 'Previous subtitle';
+
+  @override
+  String get nextSubtitle => 'Next subtitle';
+
+  @override
+  String get noPreviousSubtitle => 'Already at the first subtitle';
+
+  @override
+  String get noNextSubtitle => 'No later subtitle';
+
+  @override
+  String get subtitleTimingUnavailable =>
+      'Could not read the timing for this subtitle track';
+
+  @override
   String get playerTooltipPlaybackSpeed => 'Atkūrimo greitis';
 
   @override
@@ -15979,7 +16027,7 @@ class AppLocalizationsLt extends AppLocalizations {
       'Trailers open in the YouTube app or browser instead of the built-in player';
 
   @override
-  String get hideDetailsMediaDescription => 'Hide Media Description';
+  String get hideDetailsMediaDescription => 'Slėpti medijos aprašą';
 
   @override
   String get hideDetailsMediaDescriptionSubtitle =>
@@ -16336,7 +16384,8 @@ class AppLocalizationsLt extends AppLocalizations {
       'Treat folders containing books as series instead of relying on the individual books\' metadata';
 
   @override
-  String get autoDownloadNewEpisodes => 'Auto-download new episodes';
+  String get autoDownloadNewEpisodes =>
+      'Automatiškai atsisiųsti naujus epizodus';
 
   @override
   String get autoDownloadStop => 'Stop auto-download';
@@ -16387,7 +16436,7 @@ class AppLocalizationsLt extends AppLocalizations {
   String get smartDownloadsSection => 'Smart downloads';
 
   @override
-  String get smartDownloadsEnable => 'Download Next Episodes';
+  String get smartDownloadsEnable => 'Atsisiųsti kitus epizodus';
 
   @override
   String get smartDownloadsEnableDescription =>
@@ -16422,13 +16471,13 @@ class AppLocalizationsLt extends AppLocalizations {
       'Downloads new episodes of the series you follow. Existing episodes can still be downloaded manually.';
 
   @override
-  String get autoDownloadKeepUnwatched => 'Keep Unwatched Episodes';
+  String get autoDownloadKeepUnwatched => 'Palikti nežiūrėtus epizodus';
 
   @override
   String get autoDownloadKeepAll => 'Visi';
 
   @override
-  String get autoDownloadDelete => 'Delete Downloaded Episodes';
+  String get autoDownloadDelete => 'Ištrinti atsisiųstus epizodus';
 
   @override
   String get autoDownloadDeleteFollowedSubtitle =>
@@ -16590,8 +16639,8 @@ class AppLocalizationsLt extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count episodes',
-      one: '1 episode',
+      other: '$count epizodai',
+      one: '1 epizodas',
     );
     return '$series: $_temp0';
   }
@@ -16621,17 +16670,17 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String get autoDownloadStorageFullTitle =>
-      'Not enough storage for new episodes';
+      'Nepakanka vietos naujiems epizodams';
 
   @override
   String autoDownloadStorageFullBody(int count, String name, String size) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count episodes are waiting for space.',
-      one: '$name needs $size.',
+      other: '$count ėpizodų laukia vietos.',
+      one: '$name reikia $size.',
     );
-    return '$_temp0 Free up space or raise the download limit.';
+    return '$_temp0 Atlaisvinkite vietos arba padidinkite atsisiuntimo limitą.';
   }
 
   @override
@@ -17021,7 +17070,7 @@ class AppLocalizationsLt extends AppLocalizations {
   String get librarySortDateAdded => 'Date Added';
 
   @override
-  String get librarySortDateEpisodeAdded => 'Date Episode Added';
+  String get librarySortDateEpisodeAdded => 'Epizodo pridėjimo data';
 
   @override
   String get librarySortParentalRating => 'Amžiaus cenzas';
@@ -17066,10 +17115,20 @@ class AppLocalizationsLt extends AppLocalizations {
   String get detailsScreenBackdrop => 'Details Screen Backdrop';
 
   @override
+  String get shuffleBackdrops => 'Shuffle Backdrops';
+
+  @override
+  String get shuffleBackdropsDescription =>
+      'Display backdrops in server or randomized order';
+
+  @override
+  String get backdropDuration => 'Backdrop Duration';
+
+  @override
   String get detailsBackdropSize => 'Backdrop Size';
 
   @override
-  String get detailsBackdropFullScreen => 'Full Screen';
+  String get detailsBackdropFullScreen => 'Visas ekranas';
 
   @override
   String get detailsBackdropFit => 'Tinka';
@@ -17469,14 +17528,14 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String recordPromptSameEpisode(int season, int episode) {
-    return 'Same episode (S${season}E$episode)';
+    return 'Tas pats epizodas (S${season}E$episode)';
   }
 
   @override
   String get recordPromptAlreadyScheduled => 'Jau suplanuota įrašyti';
 
   @override
-  String get recordPromptTomorrow => 'Tomorrow';
+  String get recordPromptTomorrow => 'Rytoj';
 
   @override
   String get recordNowOnly => 'Record Now Only';
@@ -18025,7 +18084,7 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String get settingsPreviewShowEpisodesNote =>
-      'This only changes rows for a single collection added in Rows. The Collections row looks the same.';
+      'Tai keičia tik vienos kolekcijos eilutes pridėtas eilutes. Kolekcijų eilutės atrodo taip pat.';
 
   @override
   String get settingsPreviewSaved => 'Saved';
@@ -18046,7 +18105,7 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String get showCalendarButtonSubtitle =>
-      'Show the calendar of upcoming episodes and movies in the navigation bar';
+      'Rodyti būsimų epizodų ir filmų kalendorių naršymo juostoje';
 
   @override
   String get calendarFullCalendar => 'Full calendar';
@@ -18187,14 +18246,14 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String get calendarSettingsUnmonitoredSubtitle =>
-      'Also list episodes and movies Sonarr and Radarr aren\'t set to download';
+      'Taip pat rodyti epizodus ir filmus, kurių Sonarr ir Radarr nėra nustatyti atsisiųsti';
 
   @override
   String get calendarSettingsSpecials => 'Specialūs pasiūlymai';
 
   @override
   String get calendarSettingsSpecialsSubtitle =>
-      'Season 0 episodes, like extras and holiday specials';
+      '0 sezono epizodai, pavyzdžiui, papildomi epizodai ir šventiniai specialieji epizodai';
 
   @override
   String get calendarSettingsBadges => 'Premiere and finale tags';
@@ -18208,7 +18267,7 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String get calendarSettingsColorByDescription =>
-      'Type tells episodes from movies. Status shows what\'s in your library, coming up or missing.';
+      'Tipas atskiria epizodus nuo filmų. Būsena rodo, kas yra jūsų bibliotekoje, kas netrukus pasirodys, o ko trūksta.';
 
   @override
   String get calendarSettingsColorByType => 'Tipas';
@@ -18225,7 +18284,7 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String get calendarSettingsSpoilerSafeSubtitle =>
-      'Hide episode titles and stills for shows you\'re behind on';
+      'Slėpti epizodų pavadinimus ir miniatiūras, kuriuos dar nežiūrėjote';
 
   @override
   String get calendarSettingsActions => 'Veiksmai';
@@ -18269,7 +18328,7 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String get showNextAirDateSubtitle =>
-      'When the next episode isn\'t in your library yet, the end of episode card says when it airs';
+      'Kai kito epizodo jūsų bibliotekoje dar nėra, epizodo pabaigos kortelėje nurodoma, kada jis bus rodomas';
 
   @override
   String get afterHoursTitle => 'After Hours';
@@ -18811,7 +18870,7 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String siloSectionRecentlyReleasedEpisodesIn(String library) {
-    return 'Recently Released Episodes in $library';
+    return 'Neseniai išleisti epizodai bibliotekoje „$library“';
   }
 
   @override
@@ -19071,4 +19130,27 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String get sharedChangeForEveryone => 'Change for Everyone';
+
+  @override
+  String get showOriginalTitle => 'Show Original Title';
+
+  @override
+  String get showOriginalTitleDetailsDescription =>
+      'Display the original title on detail pages when it differs from the localized title';
+
+  @override
+  String get showOriginalTitleLibraryDescription =>
+      'Display the original title on library items when it differs from the localized title';
+
+  @override
+  String get originalTitleModeOff => 'Off';
+
+  @override
+  String get originalTitleModeReplace => 'Show Original Title';
+
+  @override
+  String get originalTitleModeSubtitle => 'Show as Sub-Title';
+
+  @override
+  String get originalTitleModeParentheses => 'Show in Parentheses';
 }

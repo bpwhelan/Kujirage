@@ -32,6 +32,7 @@ internal object LookupChannel {
                         "enabled" -> config.enabled
                         "settings" -> settings.associateWith(config::get) + mapOf(
                             "enabled" to config.enabled,
+                            "allowDuplicate" to config.allowDuplicate,
                             "longPressMs" to ViewConfiguration.getLongPressTimeout(),
                             "sentenceHint" to config.get("imported-sentence"),
                             "starters" to starters.map { it.name },
@@ -43,6 +44,7 @@ internal object LookupChannel {
                             },
                         )
                         "enable" -> { config.enabled = call.arguments as Boolean; null }
+                        "setAllowDuplicate" -> { config.allowDuplicate = call.arguments as Boolean; null }
                         "set" -> { val key = arg("key"); require(key in settings); config.set(key, arg("value")); null }
                         "importNagare" -> { config.importAnkiSettings(); null }
                         "download" -> {

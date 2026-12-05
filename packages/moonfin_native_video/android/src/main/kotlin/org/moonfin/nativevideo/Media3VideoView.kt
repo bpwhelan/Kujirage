@@ -888,6 +888,8 @@ class Media3VideoView(
         setBackgroundColor(Color.BLACK)
     }
     private val subtitleView = SubtitleView(context)
+    private var lookupCaptions: LookupCaptions? = null
+    private var lookupAssTrackId: String? = null
     private val secondarySubtitleView = SubtitleView(context)
     private lateinit var secondarySubtitleOverlay: SecondarySubtitleOverlay
     private var secondarySubtitleTrackId: Int? = null
@@ -1317,7 +1319,8 @@ class Media3VideoView(
             val format = collectTracks(C.TRACK_TYPE_TEXT).firstOrNull {
                 trackSelector.isPrimaryTrackSelected(it.group, it.trackIndex)
             }?.let { it.group.getFormat(it.trackIndex) }
-            val stacked = joinStackedCues(cueGroup.cues.map {
+            val cues = lookupCaptions?.nativeCues(cueGroup.cues) ?: cueGroup.cues
+            val stacked = joinStackedCues(cues.map {
                 primaryCueWithoutDefaultMargin(it, format)
             }).map { it.withEdges(subtitleEdgeSpan) }
             if (::secondarySubtitleOverlay.isInitialized) {
@@ -1550,6 +1553,9 @@ class Media3VideoView(
                 }
             }
             applySecondarySubtitle()
+            lookupAssTrackId = collectTracks(C.TRACK_TYPE_TEXT).firstOrNull {
+                trackSelector.isPrimaryTrackSelected(it.group, it.trackIndex)
+            }?.let { it.group.getFormat(it.trackIndex).id }
             assOverlayView?.setPrimaryVisible(subtitleTrackEnabled && selectedSubtitleIsAss)
             if (startupReleaseReady && tracks.groups.isNotEmpty()) {
                 releaseRateStartup(frameTiming.generationToken)
@@ -3141,6 +3147,13 @@ class Media3VideoView(
     private fun attachAssOverlay(assHandler: AssHandler, assDialogue: AssDialogueQueue) {
         releaseAssOverlay()
         val overlay = MoonfinAssOverlayView(context, assHandler, assDialogue)
+        overlay.lookupDrawsCaption = { position ->
+            lookupCaptions?.let { policy ->
+                val text = overlay.captionAt(lookupAssTrackId, position)
+                if (text.isEmpty()) policy.drawsSidecar(position - manualSubtitleDelayMs)
+                else LookupCaptions.drawsText(text)
+            } == true
+        }
         overlay.setFontScale(assFontScale)
         overlay.onInkChanged = { ink ->
             assInk = ink
@@ -3489,23 +3502,31 @@ class Media3VideoView(
 
                 "lookupCaption" -> {
                     val ass = subtitleTrackEnabled && selectedSubtitleIsAss
-                    val text = if (ass) {
-                        val track = collectTracks(C.TRACK_TYPE_TEXT).firstOrNull {
-                            trackSelector.isPrimaryTrackSelected(it.group, it.trackIndex)
-                        }
-                        track?.let {
-                            assOverlayView?.captionAt(it.group.getFormat(it.trackIndex).id, player.currentPosition)
-                        }.orEmpty()
-                    } else player.currentCues.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
+                    val position = player.currentPosition
+                    lookupCaptions?.updatePosition(position - manualSubtitleDelayMs)
+                    val dialogue = if (ass) assOverlayView?.captionAt(lookupAssTrackId, position) else null
+                    val text = dialogue.orEmpty().ifEmpty {
+                        player.currentCues.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
+                    }
                     result.success(mapOf(
                         "text" to text,
                         "ass" to ass,
-                        "positionMs" to player.currentPosition,
+                        "sidecar" to (ass && text.isEmpty() &&
+                            lookupCaptions?.drawsSidecar(position - manualSubtitleDelayMs) == true),
+                        "positionMs" to position,
                     ))
                 }
 
-                "setLookupCaptionHidden" -> {
-                    subtitleView.alpha = if (call.arguments == true) 0f else 1f
+                "setLookupCaptions" -> {
+                    lookupCaptions = (call.arguments as? List<*>)?.let { args ->
+                        LookupCaptions(LongArray(args.size) { (args[it] as Number).toLong() }).also {
+                            if (assOverlayView?.drewNativeCaption == true && !isPlayerReleased) {
+                                it.keepVisibleSidecar(player.currentPosition - manualSubtitleDelayMs)
+                            }
+                        }
+                    }
+                    if (!isPlayerReleased) listener.onCues(player.currentCues)
+                    assOverlayView?.invalidate()
                     result.success(null)
                 }
 

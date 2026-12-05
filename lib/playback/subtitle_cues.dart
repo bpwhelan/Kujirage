@@ -9,6 +9,64 @@ class SubtitleCue {
   final String text;
 }
 
+/// Seek between distinct line starts on the selected track's sorted timeline.
+Duration? adjacentSubtitleStart(
+  List<SubtitleCue> cues,
+  Duration position, {
+  required bool forward,
+  required double delaySeconds,
+}) {
+  int? previousStart;
+  int? latestStart;
+  var latestEnd = 0;
+  final now = position.inMilliseconds;
+  // The backend seeks in whole milliseconds. Land on or after the cue start.
+  int mediaMillis(double time) {
+    final micros = ((time + delaySeconds) * Duration.microsecondsPerSecond).round();
+    return (micros + 999) ~/ Duration.microsecondsPerMillisecond;
+  }
+
+  for (final cue in cues) {
+    if (cue.text.isEmpty || cue.end <= cue.start) continue;
+    final start = math.max(0, mediaMillis(cue.start));
+    final end = mediaMillis(cue.end);
+    if (end <= start) continue;
+    if (start > now) {
+      if (forward) return Duration(milliseconds: start);
+      break;
+    }
+    if (latestStart == start) {
+      latestEnd = math.max(latestEnd, end);
+    } else {
+      previousStart = latestStart;
+      latestStart = start;
+      latestEnd = end;
+    }
+  }
+  if (forward || latestStart == null) return null;
+  final target = now < latestEnd ? previousStart : latestStart;
+  return target == null ? null : Duration(milliseconds: target);
+}
+
+/// Join English cues that overlap the spoken line. When several source cues
+/// are on screen, a short line takes precedence over a long-running sign.
+String matchingEnglishText(List<SubtitleCue> primary, List<SubtitleCue> english, double position) {
+  SubtitleCue? anchor;
+  for (final cue in primary) {
+    if (cue.start <= position && position < cue.end && cue.text.isNotEmpty &&
+        (anchor == null || cue.end - cue.start < anchor.end - anchor.start)) {
+      anchor = cue;
+    }
+  }
+  return {
+    for (final cue in english)
+      if (cue.text.isNotEmpty && (anchor == null
+          ? cue.start <= position && position < cue.end
+          : cue.start < anchor.end && cue.end > anchor.start))
+        cue.text,
+  }.join('\n');
+}
+
 final _timing = RegExp(
   r'(\d+:)?(\d{1,2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d+:)?(\d{1,2}):(\d{2})[,.](\d{1,3})',
 );

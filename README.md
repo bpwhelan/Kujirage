@@ -6,11 +6,19 @@ Kujirage is an Android phone, tablet and TV fork of Moonfin for looking up Japan
 
 On Android TV, install the same APK and open it from the TV launcher. With a Japanese text subtitle selected and playback controls hidden, press **Up** to pause and open lookup. **Left / Right** move by word and holding either moves by character. **Up / Down** switch dictionaries and holding either scrolls a long definition. **OK** mines the displayed definition when AnkiConnect is configured. **Back** closes lookup and restores the previous playback state. Change the bindings under **Settings → Kujirage → Remote buttons**.
 
+Install the [latest Kujirage APK](https://github.com/bpwhelan/Kujirage/releases/latest/download/Kujirage-Android.apk) on phones, tablets and Android TVs. Kujirage checks GitHub for new releases on launch once a day. To update at any time, open **Settings → About → Check for updates**, select **Download**, then confirm the Android update prompt. The first time, Android may ask you to allow Kujirage to install apps.
+
+With a text subtitle track selected, open the playback controls and use **« Previous subtitle** or **» Next subtitle** beside the subtitle picker. Previous jumps to the start of the preceding line even halfway through the current line. Between lines it replays the most recent one.
+
 Open **Settings → Kujirage** (under **You** on phones) to manage dictionaries, Nagare and AnkiConnect. First launch installs Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. You can also import a Yomitan ZIP from storage or a URL, change dictionary priority or disable individual dictionaries.
+
+With the playback controls hidden, tap the floating **Show English subtitle** button on a phone or tablet, or hold and release **Up** on TV. On TV this follows your **Open lookup** binding. The matching English line appears for three seconds while your selected subtitles and playback continue. This uses an English text subtitle track included with the video.
 
 Enter a Nagare URL and tap **Import Anki settings** to copy its AnkiConnect address and sentence field. Mining creates a text note directly through AnkiConnect. Nagare handles its own media enhancement independently.
 
 To build the Android APK, clone this repository with `git clone --recurse-submodules` (or run `git submodule update --init --recursive` in an existing checkout), then run `flutter build apk --flavor mobile --release --dart-define=DISTRIBUTION_CHANNEL=apk`. On Windows, `.\build-android.ps1` also configures Flutter to generate the Android plugin registry without desktop symlink privileges. The local dictionary engine is [hoshidicts](https://github.com/Manhhao/hoshidicts), pinned to the revision used by Kujirage TV.
+
+For each Android release, increment the version name and build number in `pubspec.yaml`, sign with the same key as the previous APK, and attach the universal APK as **Kujirage-Android.apk** to a published GitHub release tagged `v<version name>`. Mark it as the latest stable release so installed copies can discover it.
 
 ## Upstream Moonfin
 
