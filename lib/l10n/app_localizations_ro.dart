@@ -12425,7 +12425,7 @@ class AppLocalizationsRo extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Verifică cea mai recentă versiune Moonfin';
+      'Verifică cea mai recentă versiune Kujirage';
 
   @override
   String get settingsBoth => 'Ambele';

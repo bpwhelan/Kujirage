@@ -12395,7 +12395,7 @@ class AppLocalizationsTl extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Tingnan ang pinakabagong release ng Moonfin';
+      'Tingnan ang pinakabagong release ng Kujirage';
 
   @override
   String get settingsBoth => 'pareho';

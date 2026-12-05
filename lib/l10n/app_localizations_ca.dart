@@ -12531,7 +12531,7 @@ class AppLocalizationsCa extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Comproveu l\'últim llançament de Moonfin';
+      'Comproveu l\'últim llançament de Kujirage';
 
   @override
   String get settingsBoth => 'Tots dos';

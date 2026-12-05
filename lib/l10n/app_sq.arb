@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Politika e privatësisë",
     "settingsPrivacyPolicySubtitle": "Si i trajton Moonfin të dhënat tuaja",
     "settingsCheckForUpdates": "Kontrolloni për përditësime",
-    "settingsCheckForUpdatesSubtitle": "Kontrolloni për versionin më të fundit të Moonfin",
+    "settingsCheckForUpdatesSubtitle": "Kontrolloni për versionin më të fundit të Kujirage",
     "settingsPoweredByFlutter": "Mundësuar nga Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# njoftim licence} other {# njoftime licencash}}",
     "@settingsLicenseNoticesCount": {

@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Privatumo politika",
     "settingsPrivacyPolicySubtitle": "Kaip Moonfin tvarko jūsų duomenis",
     "settingsCheckForUpdates": "Patikrinkite, ar nėra atnaujinimų",
-    "settingsCheckForUpdatesSubtitle": "Patikrinkite naujausią „Moonfin“ leidimą",
+    "settingsCheckForUpdatesSubtitle": "Patikrinkite naujausią „Kujirage“ leidimą",
     "settingsPoweredByFlutter": "Maitinamas Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# licencijos pranešimas} few {# licencijos pranešimai} many {# licencijos pranešimo} other {# licencijos pranešimų}}",
     "@settingsLicenseNoticesCount": {

@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Adatvédelmi szabályzat",
     "settingsPrivacyPolicySubtitle": "Hogyan kezeli a Moonfin az adataidat",
     "settingsCheckForUpdates": "Frissítések ellenőrzése",
-    "settingsCheckForUpdatesSubtitle": "A legújabb Moonfin kiadás ellenőrzése",
+    "settingsCheckForUpdatesSubtitle": "A legújabb Kujirage kiadás ellenőrzése",
     "settingsPoweredByFlutter": "Flutterrel készült",
     "settingsLicenseNoticesCount": "{count, plural, one {# licencnyilatkozat} other {# licencnyilatkozat}}",
     "@settingsLicenseNoticesCount": {

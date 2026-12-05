@@ -12313,7 +12313,7 @@ class AppLocalizationsAf extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Kyk vir die nuutste Moonfin-vrystelling';
+      'Kyk vir die nuutste Kujirage-vrystelling';
 
   @override
   String get settingsBoth => 'Albei';

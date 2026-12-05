@@ -12299,7 +12299,7 @@ class AppLocalizationsSi extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'නවතම Moonfin නිකුතුව සඳහා පරීක්ෂා කරන්න';
+      'නවතම Kujirage නිකුතුව සඳහා පරීක්ෂා කරන්න';
 
   @override
   String get settingsBoth => 'දෙකම';

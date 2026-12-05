@@ -6537,7 +6537,7 @@
     "settingsPrivacyPolicy": "Gizlilik Politikası",
     "settingsPrivacyPolicySubtitle": "Moonfin verilerinizi nasıl işler",
     "settingsCheckForUpdates": "Güncellemeleri Kontrol Et",
-    "settingsCheckForUpdatesSubtitle": "En son Moonfin sürümünü kontrol edin",
+    "settingsCheckForUpdatesSubtitle": "En son Kujirage sürümünü kontrol edin",
     "settingsPoweredByFlutter": "Flutter tarafından desteklenmektedir",
     "settingsLicenseNoticesCount": "{count, plural, one {# lisans bildirimi} other {# lisans bildirimi}}",
     "@settingsLicenseNoticesCount": {

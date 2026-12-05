@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Πολιτική Απορρήτου",
     "settingsPrivacyPolicySubtitle": "Πώς χειρίζεται ο Moonfin τα δεδομένα σας",
     "settingsCheckForUpdates": "Ελέγξτε για Ενημερώσεις",
-    "settingsCheckForUpdatesSubtitle": "Ελέγξτε για την πιο πρόσφατη έκδοση Moonfin",
+    "settingsCheckForUpdatesSubtitle": "Ελέγξτε για την πιο πρόσφατη έκδοση Kujirage",
     "settingsPoweredByFlutter": "Με την υποστήριξη του Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# ειδοποίηση άδειας} other {# ειδοποιήσεις άδειας}}",
     "@settingsLicenseNoticesCount": {

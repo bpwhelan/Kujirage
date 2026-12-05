@@ -12339,7 +12339,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Podívejte se na nejnovější vydání Moonfin';
+      'Podívejte se na nejnovější vydání Kujirage';
 
   @override
   String get settingsBoth => 'Obě';

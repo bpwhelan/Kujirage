@@ -12429,7 +12429,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Busque la última versión de Moonfin';
+      'Busque la última versión de Kujirage';
 
   @override
   String get settingsBoth => 'Ambos';
@@ -26061,7 +26061,7 @@ class AppLocalizationsEs419 extends AppLocalizationsEs {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Busque la última versión de Moonfin';
+      'Busque la última versión de Kujirage';
 
   @override
   String get settingsBoth => 'Ambos';
@@ -39588,7 +39588,7 @@ class AppLocalizationsEsAr extends AppLocalizationsEs {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Buscá la última versión de Moonfin';
+      'Buscá la última versión de Kujirage';
 
   @override
   String get settingsBoth => 'Ambos';
@@ -53030,7 +53030,7 @@ class AppLocalizationsEsDo extends AppLocalizationsEs {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Busque la última versión de Moonfin';
+      'Busque la última versión de Kujirage';
 
   @override
   String get settingsBoth => 'Ambos';
@@ -60803,7 +60803,7 @@ class AppLocalizationsEsMx extends AppLocalizationsEs {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Busque la última versión de Moonfin';
+      'Busque la última versión de Kujirage';
 
   @override
   String get settingsBoth => 'Ambos';

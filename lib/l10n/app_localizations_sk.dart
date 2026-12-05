@@ -12358,7 +12358,7 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Pozrite si najnovšie vydanie Moonfin';
+      'Pozrite si najnovšie vydanie Kujirage';
 
   @override
   String get settingsBoth => 'Obaja';

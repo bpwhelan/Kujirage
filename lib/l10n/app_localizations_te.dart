@@ -12369,7 +12369,7 @@ class AppLocalizationsTe extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'తాజా Moonfin విడుదల కోసం తనిఖీ చేయండి';
+      'తాజా Kujirage విడుదల కోసం తనిఖీ చేయండి';
 
   @override
   String get settingsBoth => 'రెండూ';

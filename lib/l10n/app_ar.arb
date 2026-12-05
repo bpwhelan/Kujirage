@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "سياسة الخصوصية",
     "settingsPrivacyPolicySubtitle": "كيف يتعامل Moonfin مع بياناتك",
     "settingsCheckForUpdates": "التحقق من وجود تحديثات",
-    "settingsCheckForUpdatesSubtitle": "تحقق من وجود أحدث إصدار Moonfin",
+    "settingsCheckForUpdatesSubtitle": "تحقق من وجود أحدث إصدار Kujirage",
     "settingsPoweredByFlutter": "مدعوم من رفرفة",
     "settingsLicenseNoticesCount": "{count, plural, zero{# إشعارات ترخيص} one{# إشعار ترخيص} two{# إشعارا ترخيص} few{# إشعارات ترخيص} many{# إشعار ترخيص} other{# إشعار ترخيص}}",
     "@settingsLicenseNoticesCount": {

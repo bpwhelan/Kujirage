@@ -12357,7 +12357,7 @@ class AppLocalizationsBe extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Праверце апошнюю версію Moonfin';
+      'Праверце апошнюю версію Kujirage';
 
   @override
   String get settingsBoth => 'Абодва';

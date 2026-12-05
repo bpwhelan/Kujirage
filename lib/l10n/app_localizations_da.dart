@@ -12309,7 +12309,7 @@ class AppLocalizationsDa extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Se efter den seneste Moonfin-udgivelse';
+      'Se efter den seneste Kujirage-udgivelse';
 
   @override
   String get settingsBoth => 'Begge';

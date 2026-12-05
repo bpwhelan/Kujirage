@@ -6523,7 +6523,7 @@
     "settingsPrivacyPolicy": "Tietosuojakäytäntö",
     "settingsPrivacyPolicySubtitle": "Kuinka Moonfin käsittelee tietojasi",
     "settingsCheckForUpdates": "Tarkista päivitykset",
-    "settingsCheckForUpdatesSubtitle": "Tarkista viimeisin Moonfin julkaisu",
+    "settingsCheckForUpdatesSubtitle": "Tarkista viimeisin Kujirage julkaisu",
     "settingsPoweredByFlutter": "Toteutettu Flutter-alustalla",
     "settingsLicenseNoticesCount": "{count, plural, one {# lisenssi-ilmoitus} other {# lisenssi-ilmoitusta}}",
     "@settingsLicenseNoticesCount": {

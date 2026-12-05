@@ -12358,7 +12358,7 @@ class AppLocalizationsCy extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Gwiriwch am y datganiad Moonfin diweddaraf';
+      'Gwiriwch am y datganiad Kujirage diweddaraf';
 
   @override
   String get settingsBoth => 'Y ddau';

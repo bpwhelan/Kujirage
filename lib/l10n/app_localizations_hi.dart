@@ -12288,7 +12288,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'नवीनतम Moonfin रिलीज़ की जाँच करें';
+      'नवीनतम Kujirage रिलीज़ की जाँच करें';
 
   @override
   String get settingsBoth => 'दोनों';

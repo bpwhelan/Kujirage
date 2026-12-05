@@ -12387,7 +12387,7 @@ class AppLocalizationsSv extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Sök efter den senaste versionen av Moonfin';
+      'Sök efter den senaste versionen av Kujirage';
 
   @override
   String get settingsBoth => 'Både';

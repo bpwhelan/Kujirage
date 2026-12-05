@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "ਪਰਾਈਵੇਟ ਨੀਤੀ",
     "settingsPrivacyPolicySubtitle": "Moonfin ਤੁਹਾਡੇ ਡੇਟਾ ਨੂੰ ਕਿਵੇਂ ਸੰਭਾਲਦਾ ਹੈ",
     "settingsCheckForUpdates": "ਅੱਪਡੇਟਾਂ ਦੀ ਜਾਂਚ ਕਰੋ",
-    "settingsCheckForUpdatesSubtitle": "ਨਵੀਨਤਮ Moonfin ਰੀਲੀਜ਼ ਦੀ ਜਾਂਚ ਕਰੋ",
+    "settingsCheckForUpdatesSubtitle": "ਨਵੀਨਤਮ Kujirage ਰੀਲੀਜ਼ ਦੀ ਜਾਂਚ ਕਰੋ",
     "settingsPoweredByFlutter": "ਫਲਟਰ ਦੁਆਰਾ ਸੰਚਾਲਿਤ",
     "settingsLicenseNoticesCount": "{count, plural, one {# ਲਾਇਸੈਂਸ ਸੂਚਨਾ} other {# ਲਾਇਸੈਂਸ ਸੂਚਨਾਵਾਂ}}",
     "@settingsLicenseNoticesCount": {

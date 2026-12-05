@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Құпиялылық саясаты",
     "settingsPrivacyPolicySubtitle": "Moonfin деректеріңізді қалай өңдейді",
     "settingsCheckForUpdates": "Жаңартуларды тексеріңіз",
-    "settingsCheckForUpdatesSubtitle": "Соңғы Moonfin шығарылымын тексеріңіз",
+    "settingsCheckForUpdatesSubtitle": "Соңғы Kujirage шығарылымын тексеріңіз",
     "settingsPoweredByFlutter": "Flutter арқылы қуатталған",
     "settingsLicenseNoticesCount": "{count, plural, one {# лицензиялық ескертпе} other {# лицензиялық ескертпе}}",
     "@settingsLicenseNoticesCount": {

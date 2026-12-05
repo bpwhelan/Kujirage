@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "سیاست حفظ حریم خصوصی",
     "settingsPrivacyPolicySubtitle": "چگونه Moonfin داده‌های شما را مدیریت می‌کند",
     "settingsCheckForUpdates": "به روز رسانی ها را بررسی کنید",
-    "settingsCheckForUpdatesSubtitle": "آخرین نسخه Moonfin را بررسی کنید",
+    "settingsCheckForUpdatesSubtitle": "آخرین نسخه Kujirage را بررسی کنید",
     "settingsPoweredByFlutter": "پشتیبانی شده توسط فلاتر",
     "settingsLicenseNoticesCount": "{count, plural, one {# اعلان مجوز} other {# اعلان مجوز}}",
     "@settingsLicenseNoticesCount": {

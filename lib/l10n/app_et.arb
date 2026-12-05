@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Privaatsuspoliitika",
     "settingsPrivacyPolicySubtitle": "Kuidas Moonfin teie andmeid käsitleb",
     "settingsCheckForUpdates": "Kontrollige värskendusi",
-    "settingsCheckForUpdatesSubtitle": "Kontrollige uusimat Moonfini väljaannet",
+    "settingsCheckForUpdatesSubtitle": "Kontrollige uusimat Kujiragei väljaannet",
     "settingsPoweredByFlutter": "Töötab Flutteri baasil",
     "settingsLicenseNoticesCount": "{count, plural, one {# litsentsiteade} other {# litsentsiteadet}}",
     "@settingsLicenseNoticesCount": {

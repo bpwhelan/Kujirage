@@ -12382,7 +12382,7 @@ class AppLocalizationsSq extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Kontrolloni për versionin më të fundit të Moonfin';
+      'Kontrolloni për versionin më të fundit të Kujirage';
 
   @override
   String get settingsBoth => 'te dyja';

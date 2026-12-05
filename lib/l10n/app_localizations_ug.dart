@@ -12335,7 +12335,7 @@ class AppLocalizationsUg extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Moonfin نىڭ ئەڭ يېڭى تارقىتىلغانلىقىنى تەكشۈرۈڭ';
+      'Kujirage نىڭ ئەڭ يېڭى تارقىتىلغانلىقىنى تەكشۈرۈڭ';
 
   @override
   String get settingsBoth => 'ھەر ئىككىلىسى';

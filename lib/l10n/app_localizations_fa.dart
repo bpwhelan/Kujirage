@@ -12260,7 +12260,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'آخرین نسخه Moonfin را بررسی کنید';
+      'آخرین نسخه Kujirage را بررسی کنید';
 
   @override
   String get settingsBoth => 'هر دو';

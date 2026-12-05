@@ -12242,7 +12242,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Check for the latest Moonfin release';
+      'Check for the latest Kujirage release';
 
   @override
   String get settingsBoth => 'Both';
@@ -28416,7 +28416,7 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Check for the latest Moonfin release';
+      'Check for the latest Kujirage release';
 
   @override
   String get settingsBoth => 'Both';

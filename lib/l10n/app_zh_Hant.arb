@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "隱私權政策",
     "settingsPrivacyPolicySubtitle": "Moonfin 如何處理您的數據",
     "settingsCheckForUpdates": "檢查更新",
-    "settingsCheckForUpdatesSubtitle": "檢查最新的 Moonfin 版本",
+    "settingsCheckForUpdatesSubtitle": "檢查最新的 Kujirage 版本",
     "settingsPoweredByFlutter": "由顫動提供支持",
     "settingsLicenseNoticesCount": "{count, plural, one {# 則授權聲明} other {# 則授權聲明}}",
     "@settingsLicenseNoticesCount": {

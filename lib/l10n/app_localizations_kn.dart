@@ -12365,7 +12365,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'ಇತ್ತೀಚಿನ Moonfin ಬಿಡುಗಡೆಗಾಗಿ ಪರಿಶೀಲಿಸಿ';
+      'ಇತ್ತೀಚಿನ Kujirage ಬಿಡುಗಡೆಗಾಗಿ ಪರಿಶೀಲಿಸಿ';
 
   @override
   String get settingsBoth => 'ಎರಡೂ';

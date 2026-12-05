@@ -12352,7 +12352,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Kijk voor de nieuwste Moonfin-release';
+      'Kijk voor de nieuwste Kujirage-release';
 
   @override
   String get settingsBoth => 'Beide';

@@ -12405,7 +12405,7 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Tarkista viimeisin Moonfin julkaisu';
+      'Tarkista viimeisin Kujirage julkaisu';
 
   @override
   String get settingsBoth => 'Molemmat';

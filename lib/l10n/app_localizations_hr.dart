@@ -12510,7 +12510,7 @@ class AppLocalizationsHr extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Provjerite najnovije izdanje Moonfin';
+      'Provjerite najnovije izdanje Kujirage';
 
   @override
   String get settingsBoth => 'Oba';

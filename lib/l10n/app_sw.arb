@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Sera ya Faragha",
     "settingsPrivacyPolicySubtitle": "Jinsi Moonfin hushughulikia data yako",
     "settingsCheckForUpdates": "Angalia Usasisho",
-    "settingsCheckForUpdatesSubtitle": "Angalia toleo jipya zaidi la Moonfin",
+    "settingsCheckForUpdatesSubtitle": "Angalia toleo jipya zaidi la Kujirage",
     "settingsPoweredByFlutter": "Inaendeshwa na Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {ilani # ya leseni} other {ilani # za leseni}}",
     "@settingsLicenseNoticesCount": {

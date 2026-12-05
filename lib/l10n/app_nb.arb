@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Personvernerklæring",
     "settingsPrivacyPolicySubtitle": "Hvordan Moonfin håndterer dataene dine",
     "settingsCheckForUpdates": "Se etter oppdateringer",
-    "settingsCheckForUpdatesSubtitle": "Se etter den siste Moonfin-utgivelsen",
+    "settingsCheckForUpdatesSubtitle": "Se etter den siste Kujirage-utgivelsen",
     "settingsPoweredByFlutter": "Drevet av Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# lisensmerknad} other {# lisensmerknader}}",
     "@settingsLicenseNoticesCount": {

@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Patakaran sa Privacy",
     "settingsPrivacyPolicySubtitle": "Paano pinangangasiwaan ng Moonfin ang iyong data",
     "settingsCheckForUpdates": "Tingnan ang Mga Update",
-    "settingsCheckForUpdatesSubtitle": "Tingnan ang pinakabagong release ng Moonfin",
+    "settingsCheckForUpdatesSubtitle": "Tingnan ang pinakabagong release ng Kujirage",
     "settingsPoweredByFlutter": "Pinapatakbo ng Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# license notice} other {# na license notice}}",
     "@settingsLicenseNoticesCount": {

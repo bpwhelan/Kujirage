@@ -11963,7 +11963,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get settingsCheckForUpdates => '업데이트 확인';
 
   @override
-  String get settingsCheckForUpdatesSubtitle => '최신 Moonfin 릴리스를 확인합니다';
+  String get settingsCheckForUpdatesSubtitle => '최신 Kujirage 릴리스를 확인합니다';
 
   @override
   String get settingsBoth => '둘 다';

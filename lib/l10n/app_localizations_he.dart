@@ -12201,7 +12201,7 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'בדוק את המהדורה האחרונה של Moonfin';
+      'בדוק את המהדורה האחרונה של Kujirage';
 
   @override
   String get settingsBoth => 'שְׁנֵיהֶם';

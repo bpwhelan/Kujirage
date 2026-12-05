@@ -12411,7 +12411,7 @@ class AppLocalizationsMl extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'ഏറ്റവും പുതിയ Moonfin റിലീസിനായി പരിശോധിക്കുക';
+      'ഏറ്റവും പുതിയ Kujirage റിലീസിനായി പരിശോധിക്കുക';
 
   @override
   String get settingsBoth => 'രണ്ടും';

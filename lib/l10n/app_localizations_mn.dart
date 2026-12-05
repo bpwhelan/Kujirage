@@ -12327,7 +12327,7 @@ class AppLocalizationsMn extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Хамгийн сүүлийн үеийн Moonfin хувилбарыг шалгана уу';
+      'Хамгийн сүүлийн үеийн Kujirage хувилбарыг шалгана уу';
 
   @override
   String get settingsBoth => 'Хоёулаа';

@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Kebijakan Privasi",
     "settingsPrivacyPolicySubtitle": "Cara Moonfin menangani data Anda",
     "settingsCheckForUpdates": "Periksa Pembaruan",
-    "settingsCheckForUpdatesSubtitle": "Periksa rilis Moonfin terbaru",
+    "settingsCheckForUpdatesSubtitle": "Periksa rilis Kujirage terbaru",
     "settingsPoweredByFlutter": "Didukung oleh Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# pemberitahuan lisensi} other {# pemberitahuan lisensi}}",
     "@settingsLicenseNoticesCount": {

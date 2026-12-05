@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "தனியுரிமைக் கொள்கை",
     "settingsPrivacyPolicySubtitle": "Moonfin உங்கள் தரவை எவ்வாறு கையாள்கிறது",
     "settingsCheckForUpdates": "புதுப்பிப்புகளைச் சரிபார்க்கவும்",
-    "settingsCheckForUpdatesSubtitle": "சமீபத்திய Moonfin வெளியீட்டைப் பார்க்கவும்",
+    "settingsCheckForUpdatesSubtitle": "சமீபத்திய Kujirage வெளியீட்டைப் பார்க்கவும்",
     "settingsPoweredByFlutter": "Flutter மூலம் இயக்கப்படுகிறது",
     "settingsLicenseNoticesCount": "{count, plural, one {# உரிம அறிவிப்பு} other {# உரிம அறிவிப்புகள்}}",
     "@settingsLicenseNoticesCount": {

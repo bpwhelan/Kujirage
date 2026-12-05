@@ -12346,7 +12346,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'En son Moonfin sürümünü kontrol edin';
+      'En son Kujirage sürümünü kontrol edin';
 
   @override
   String get settingsBoth => 'İkisi birden';

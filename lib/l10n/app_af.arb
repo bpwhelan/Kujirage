@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Privaatheidsbeleid",
     "settingsPrivacyPolicySubtitle": "Hoe Moonfin jou data hanteer",
     "settingsCheckForUpdates": "Kyk vir opdaterings",
-    "settingsCheckForUpdatesSubtitle": "Kyk vir die nuutste Moonfin-vrystelling",
+    "settingsCheckForUpdatesSubtitle": "Kyk vir die nuutste Kujirage-vrystelling",
     "settingsPoweredByFlutter": "Aangedryf deur Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# lisensiekennisgewing} other {# lisensiekennisgewings}}",
     "@settingsLicenseNoticesCount": {

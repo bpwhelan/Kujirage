@@ -12400,7 +12400,7 @@ class AppLocalizationsHu extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'A legújabb Moonfin kiadás ellenőrzése';
+      'A legújabb Kujirage kiadás ellenőrzése';
 
   @override
   String get settingsBoth => 'Mindkettő';

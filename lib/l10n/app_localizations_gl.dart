@@ -12423,7 +12423,7 @@ class AppLocalizationsGl extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Consulta a última versión de Moonfin';
+      'Consulta a última versión de Kujirage';
 
   @override
   String get settingsBoth => 'Ambos';

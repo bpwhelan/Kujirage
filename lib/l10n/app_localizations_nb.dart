@@ -12305,7 +12305,7 @@ class AppLocalizationsNb extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Se etter den siste Moonfin-utgivelsen';
+      'Se etter den siste Kujirage-utgivelsen';
 
   @override
   String get settingsBoth => 'Både';

@@ -12301,7 +12301,7 @@ class AppLocalizationsEo extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Kontrolu la plej novan eldonon de Moonfin';
+      'Kontrolu la plej novan eldonon de Kujirage';
 
   @override
   String get settingsBoth => 'Ambaŭ';

@@ -12317,7 +12317,7 @@ class AppLocalizationsEt extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Kontrollige uusimat Moonfini väljaannet';
+      'Kontrollige uusimat Kujiragei väljaannet';
 
   @override
   String get settingsBoth => 'Mõlemad';

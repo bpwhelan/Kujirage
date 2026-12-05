@@ -12095,7 +12095,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsCheckForUpdates => 'アップデートをチェックする';
 
   @override
-  String get settingsCheckForUpdatesSubtitle => '最新の Moonfin リリースを確認してください';
+  String get settingsCheckForUpdatesSubtitle => '最新の Kujirage リリースを確認してください';
 
   @override
   String get settingsBoth => '両方';

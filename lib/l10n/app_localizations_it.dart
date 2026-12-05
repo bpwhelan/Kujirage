@@ -12427,7 +12427,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Controlla la versione più recente Moonfin';
+      'Controlla la versione più recente Kujirage';
 
   @override
   String get settingsBoth => 'Entrambi';

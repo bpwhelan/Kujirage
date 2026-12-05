@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Zásady ochrany osobních údajů",
     "settingsPrivacyPolicySubtitle": "Jak Moonfin nakládá s vašimi daty",
     "settingsCheckForUpdates": "Zkontrolujte aktualizace",
-    "settingsCheckForUpdatesSubtitle": "Podívejte se na nejnovější vydání Moonfin",
+    "settingsCheckForUpdatesSubtitle": "Podívejte se na nejnovější vydání Kujirage",
     "settingsPoweredByFlutter": "Běží na Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# licenční upozornění} few {# licenční upozornění} many {# licenčního upozornění} other {# licenčních upozornění}}",
     "@settingsLicenseNoticesCount": {

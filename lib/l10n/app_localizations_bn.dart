@@ -12298,7 +12298,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'সর্বশেষ Moonfin রিলিজের জন্য চেক করুন';
+      'সর্বশেষ Kujirage রিলিজের জন্য চেক করুন';
 
   @override
   String get settingsBoth => 'উভয়';

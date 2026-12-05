@@ -12297,7 +12297,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'تحقق من وجود أحدث إصدار Moonfin';
+      'تحقق من وجود أحدث إصدار Kujirage';
 
   @override
   String get settingsBoth => 'كلاهما';

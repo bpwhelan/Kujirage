@@ -12355,7 +12355,7 @@ class AppLocalizationsLv extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Pārbaudiet jaunāko Moonfin versiju';
+      'Pārbaudiet jaunāko Kujirage versiju';
 
   @override
   String get settingsBoth => 'Abi';

@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Privateca Politiko",
     "settingsPrivacyPolicySubtitle": "Kiel Moonfin pritraktas viajn datumojn",
     "settingsCheckForUpdates": "Kontrolu ĝisdatigojn",
-    "settingsCheckForUpdatesSubtitle": "Kontrolu la plej novan eldonon de Moonfin",
+    "settingsCheckForUpdatesSubtitle": "Kontrolu la plej novan eldonon de Kujirage",
     "settingsPoweredByFlutter": "Funkciigita de Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# licencavizo} other {# licencavizoj}}",
     "@settingsLicenseNoticesCount": {

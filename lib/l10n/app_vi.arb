@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Chính sách bảo mật",
     "settingsPrivacyPolicySubtitle": "Cách Moonfin xử lý dữ liệu của bạn",
     "settingsCheckForUpdates": "Kiểm tra cập nhật",
-    "settingsCheckForUpdatesSubtitle": "Kiểm tra bản phát hành Moonfin mới nhất",
+    "settingsCheckForUpdatesSubtitle": "Kiểm tra bản phát hành Kujirage mới nhất",
     "settingsPoweredByFlutter": "Được cung cấp bởi Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# thông báo giấy phép} other {# thông báo giấy phép}}",
     "@settingsLicenseNoticesCount": {

@@ -12607,7 +12607,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Sprawdź najnowszą wersję Moonfin';
+      'Sprawdź najnowszą wersję Kujirage';
 
   @override
   String get settingsBoth => 'Oba';

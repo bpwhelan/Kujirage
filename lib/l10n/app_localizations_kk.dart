@@ -12348,7 +12348,7 @@ class AppLocalizationsKk extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Соңғы Moonfin шығарылымын тексеріңіз';
+      'Соңғы Kujirage шығарылымын тексеріңіз';
 
   @override
   String get settingsBoth => 'Екеуі де';

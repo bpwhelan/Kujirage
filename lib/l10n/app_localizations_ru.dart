@@ -12373,7 +12373,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Проверьте наличие последней версии Moonfin';
+      'Проверьте наличие последней версии Kujirage';
 
   @override
   String get settingsBoth => 'Оба';

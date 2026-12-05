@@ -11814,7 +11814,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsCheckForUpdates => '检查更新';
 
   @override
-  String get settingsCheckForUpdatesSubtitle => '检查最新的 Moonfin 版本';
+  String get settingsCheckForUpdatesSubtitle => '检查最新的 Kujirage 版本';
 
   @override
   String get settingsBoth => '两者';
@@ -25983,7 +25983,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsCheckForUpdates => '檢查更新';
 
   @override
-  String get settingsCheckForUpdatesSubtitle => '檢查最新的 Moonfin 版本';
+  String get settingsCheckForUpdatesSubtitle => '檢查最新的 Kujirage 版本';
 
   @override
   String get settingsBoth => '兩個都';

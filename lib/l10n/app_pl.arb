@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Polityka prywatności",
     "settingsPrivacyPolicySubtitle": "Jak Moonfin obchodzi się z Twoimi danymi",
     "settingsCheckForUpdates": "Sprawdź aktualizacje",
-    "settingsCheckForUpdatesSubtitle": "Sprawdź najnowszą wersję Moonfin",
+    "settingsCheckForUpdatesSubtitle": "Sprawdź najnowszą wersję Kujirage",
     "settingsPoweredByFlutter": "Oparte na Flutterze",
     "settingsLicenseNoticesCount": "{count, plural, one {# informacja licencyjna} few {# informacje licencyjne} many {# informacji licencyjnych} other {# informacji licencyjnej}}",
     "@settingsLicenseNoticesCount": {

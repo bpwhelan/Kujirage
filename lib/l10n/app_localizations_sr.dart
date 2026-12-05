@@ -12423,7 +12423,7 @@ class AppLocalizationsSr extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Проверите да ли је доступно најновије издање Мунфина (Moonfin)';
+      'Проверите да ли је доступно најновије издање Мунфина (Kujirage)';
 
   @override
   String get settingsBoth => 'Обоје';

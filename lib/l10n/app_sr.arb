@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Политика приватности",
     "settingsPrivacyPolicySubtitle": "Како Мунфин (Moonfin) поступа са вашим подацима",
     "settingsCheckForUpdates": "Провери да ли постоје ажурирања",
-    "settingsCheckForUpdatesSubtitle": "Проверите да ли је доступно најновије издање Мунфина (Moonfin)",
+    "settingsCheckForUpdatesSubtitle": "Проверите да ли је доступно најновије издање Мунфина (Kujirage)",
     "settingsPoweredByFlutter": "Поверед би Флуттер",
     "settingsLicenseNoticesCount": "{count, plural, one {# лиценцно обавештење} few {# лиценцна обавештења} other {# лиценцних обавештења}}",
     "@settingsLicenseNoticesCount": {

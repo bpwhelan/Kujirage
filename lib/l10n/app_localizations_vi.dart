@@ -12311,7 +12311,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Kiểm tra bản phát hành Moonfin mới nhất';
+      'Kiểm tra bản phát hành Kujirage mới nhất';
 
   @override
   String get settingsBoth => 'Cả hai';

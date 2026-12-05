@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "プライバシーポリシー",
     "settingsPrivacyPolicySubtitle": "Moonfin によるデータの処理方法",
     "settingsCheckForUpdates": "アップデートをチェックする",
-    "settingsCheckForUpdatesSubtitle": "最新の Moonfin リリースを確認してください",
+    "settingsCheckForUpdatesSubtitle": "最新の Kujirage リリースを確認してください",
     "settingsPoweredByFlutter": "フラッター搭載",
     "settingsLicenseNoticesCount": "{count, plural, one {# 件のライセンス表記} other {# 件のライセンス表記}}",
     "@settingsLicenseNoticesCount": {

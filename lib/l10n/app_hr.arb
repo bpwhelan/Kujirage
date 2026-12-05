@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Politika privatnosti",
     "settingsPrivacyPolicySubtitle": "Kako Moonfin rukuje vašim podacima",
     "settingsCheckForUpdates": "Provjerite ima li ažuriranja",
-    "settingsCheckForUpdatesSubtitle": "Provjerite najnovije izdanje Moonfin",
+    "settingsCheckForUpdatesSubtitle": "Provjerite najnovije izdanje Kujirage",
     "settingsPoweredByFlutter": "Pokreće Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# licencna obavijest} few {# licencne obavijesti} other {# licencnih obavijesti}}",
     "@settingsLicenseNoticesCount": {

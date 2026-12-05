@@ -12374,7 +12374,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Verifique a versão mais recente de Moonfin';
+      'Verifique a versão mais recente de Kujirage';
 
   @override
   String get settingsBoth => 'Ambos';
@@ -30656,7 +30656,7 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Verifique o último lançamento do Moonfin';
+      'Verifique o último lançamento do Kujirage';
 
   @override
   String get settingsBoth => 'Ambos';
@@ -44372,7 +44372,7 @@ class AppLocalizationsPtPt extends AppLocalizationsPt {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Procurar a versão mais recente do Moonfin';
+      'Procurar a versão mais recente do Kujirage';
 
   @override
   String get settingsBoth => 'Ambos';

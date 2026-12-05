@@ -12368,7 +12368,7 @@ class AppLocalizationsSw extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Angalia toleo jipya zaidi la Moonfin';
+      'Angalia toleo jipya zaidi la Kujirage';
 
   @override
   String get settingsBoth => 'Zote mbili';

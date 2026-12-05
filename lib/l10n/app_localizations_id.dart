@@ -12310,7 +12310,8 @@ class AppLocalizationsId extends AppLocalizations {
   String get settingsCheckForUpdates => 'Periksa Pembaruan';
 
   @override
-  String get settingsCheckForUpdatesSubtitle => 'Periksa rilis Moonfin terbaru';
+  String get settingsCheckForUpdatesSubtitle =>
+      'Periksa rilis Kujirage terbaru';
 
   @override
   String get settingsBoth => 'Keduanya';

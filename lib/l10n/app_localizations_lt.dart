@@ -12360,7 +12360,7 @@ class AppLocalizationsLt extends AppLocalizations {
 
   @override
   String get settingsCheckForUpdatesSubtitle =>
-      'Patikrinkite naujausią „Moonfin“ leidimą';
+      'Patikrinkite naujausią „Kujirage“ leidimą';
 
   @override
   String get settingsBoth => 'Abu';

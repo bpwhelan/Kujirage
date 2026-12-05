@@ -12252,7 +12252,7 @@ class AppLocalizationsTh extends AppLocalizations {
   String get settingsCheckForUpdates => 'ตรวจสอบการอัปเดต';
 
   @override
-  String get settingsCheckForUpdatesSubtitle => 'ตรวจสอบ Moonfin รุ่นล่าสุด';
+  String get settingsCheckForUpdatesSubtitle => 'ตรวจสอบ Kujirage รุ่นล่าสุด';
 
   @override
   String get settingsBoth => 'ทั้งคู่';
