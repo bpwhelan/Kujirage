@@ -171,7 +171,7 @@ class AppUpdateService {
     return DesktopUpdateCheckResult(
       status: DesktopUpdateCheckStatus.updateAvailable,
       update: DesktopUpdateInfo(
-        version: release.version,
+        version: _normalizeVersion(release.version),
         digest: asset?.digest,
         downloadUri: asset != null
             ? Uri.parse(asset.downloadUrl)
