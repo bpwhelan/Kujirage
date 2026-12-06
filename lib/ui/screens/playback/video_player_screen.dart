@@ -1840,10 +1840,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         );
         return;
       case 'skipBackward':
-        _seekRelative(
-          -_prefs.get(UserPreferences.skipForwardLength),
-          showControls: false,
-        );
+        _quickRewind();
         return;
       case 'dismissed':
         final lifecycle = WidgetsBinding.instance.lifecycleState;
@@ -3760,9 +3757,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _seekRepeatCount = 0;
   }
 
-  /// The first step lands now through [firstStep], and the rest scrub on a
-  /// timer until the key comes up, or after ten seconds in case the release
-  /// never arrives.
+  /// Defer a possible subtitle jump until release so a held Left still
+  /// scrubs from the original position. Other seeks take a step immediately.
   bool _beginHeldSeek(KeyEvent event, ValueChanged<int> firstStep) {
     final key = event.logicalKey;
     if (event is! KeyDownEvent || key == _heldSeekKey) return false;
@@ -3772,8 +3768,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _heldSeekBaseMs = _prefs.get(
       back ? UserPreferences.skipBackLength : UserPreferences.skipForwardLength,
     );
-    _heldSeekCount = 1;
-    firstStep(back ? -_heldSeekBaseMs : _heldSeekBaseMs);
+    final waitForRelease = back && _canSeekSubtitles && _pendingScrubSeekTarget == null;
+    _heldSeekCount = waitForRelease ? 0 : 1;
+    if (!waitForRelease) firstStep(back ? -_heldSeekBaseMs : _heldSeekBaseMs);
     _heldSeekTimer = Timer(_heldSeekStartDelay, () {
       _stepHeldSeek();
       if (_heldSeekKey == null) return;
@@ -3858,18 +3855,58 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     return KeyEventResult.handled;
   }
 
-  Future<void> _seekSubtitle({required bool forward}) async {
+  bool get _canSeekSubtitles {
+    final index = _manager.subtitleStreamIndex;
+    return index != null && index >= 0 && !_castOwnsTransport &&
+        !_isCurrentPreroll && _activeBackend != null &&
+        _currentPlaybackMediaStreams().any((stream) =>
+            stream['Type'] == 'Subtitle' && stream['Index'] == index &&
+            isTextSubtitleStream(stream));
+  }
+
+  void _quickRewind({bool withIndicator = false}) {
+    void timedRewind() {
+      final ms = -_prefs.get(UserPreferences.skipBackLength);
+      _seekRelative(ms, showControls: false);
+      if (withIndicator) _showSkipIndicator(ms);
+    }
+
+    if (!_canSeekSubtitles) {
+      timedRewind();
+      return;
+    }
+    unawaited(_seekSubtitle(
+      forward: false,
+      onUnavailable: timedRewind,
+      withIndicator: withIndicator,
+    ));
+  }
+
+  Future<void> _seekSubtitle({
+    required bool forward,
+    VoidCallback? onUnavailable,
+    bool withIndicator = false,
+  }) async {
     final backend = _activeBackend;
     final item = _queue.currentItem;
     final resolution = _manager.currentResolution;
     final stream = _manager.subtitleStreamIndex;
     if (backend == null || _castOwnsTransport || _isCurrentPreroll) return;
     _noteViewerActivity();
-    final cues = await SubtitleCueLoader.load(_manager, stream,
+    final position = _directSeekTarget ?? _transportPosition;
+    final scrubId = _scrubSeekCommitId;
+    final lastSeek = _lastSeekTime;
+    final loading = SubtitleCueLoader.load(_manager, stream,
       client: item is AggregatedItem ? _clientForItem(item) : null,
       itemId: item is AggregatedItem ? item.id : null,
     );
+    // A slow first fetch can still fill the cache for the next press.
+    final cues = onUnavailable == null
+        ? await loading
+        : await loading?.timeout(const Duration(seconds: 2), onTimeout: () => null);
     if (!mounted ||
+        scrubId != _scrubSeekCommitId ||
+        lastSeek != _lastSeekTime ||
         !identical(backend, _activeBackend) ||
         !identical(item, _queue.currentItem) ||
         _castOwnsTransport ||
@@ -3877,20 +3914,23 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         stream != _manager.subtitleStreamIndex) {
       return;
     }
-    if (cues == null) {
-      _showPlayerToast(AppLocalizations.of(context).subtitleTimingUnavailable);
-      return;
-    }
-    final target = adjacentSubtitleStart(
-      cues, _directSeekTarget ?? _transportPosition,
-      forward: forward, delaySeconds: backend.subtitleDelaySeconds,
+    final from = _directSeekTarget ?? position;
+    final target = cues == null ? null : adjacentSubtitleStart(
+      cues, from, forward: forward, delaySeconds: backend.subtitleDelaySeconds,
     );
     if (target == null || (_state.duration > Duration.zero && target >= _state.duration)) {
+      if (onUnavailable != null) {
+        onUnavailable();
+        return;
+      }
       final l10n = AppLocalizations.of(context);
-      _showPlayerToast(forward ? l10n.noNextSubtitle : l10n.noPreviousSubtitle);
+      _showPlayerToast(cues == null
+          ? l10n.subtitleTimingUnavailable
+          : forward ? l10n.noNextSubtitle : l10n.noPreviousSubtitle);
       return;
     }
     _suppressSeekPrompts();
+    if (withIndicator) _showSkipIndicator((target - from).inMilliseconds);
     await _seekDirect(target);
   }
 
@@ -4181,7 +4221,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
           event.logicalKey == LogicalKeyboardKey.arrowRight) {
         _resetSeekAcceleration();
-        if (event.logicalKey == _heldSeekKey) _endHeldSeek();
+        if (event.logicalKey == _heldSeekKey) {
+          final tapToRewind = _heldSeekCount == 0;
+          _endHeldSeek();
+          if (tapToRewind) {
+            _quickRewind();
+            return KeyEventResult.handled;
+          }
+        }
         // While the preview holds a paused frame the session survives
         // key-release and play is what commits. Otherwise release commits
         // directly.
@@ -4382,7 +4429,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           _showControls(focusSeekbar: PlatformDetection.isTV);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.mediaRewind:
-          _seekRelative(-_prefs.get(UserPreferences.skipBackLength));
+          _quickRewind();
           _showControls(focusSeekbar: PlatformDetection.isTV);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.closedCaptionToggle:
@@ -4443,10 +4490,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         _showControls(focusSeekbar: PlatformDetection.isTV);
         return KeyEventResult.handled;
       case PlayerAction.skipBack:
-        _seekRelative(-_prefs.get(UserPreferences.skipBackLength));
+        _quickRewind();
         _showControls(focusSeekbar: PlatformDetection.isTV);
         return KeyEventResult.handled;
       case PlayerAction.seekBack:
+        if (event is KeyDownEvent && _canSeekSubtitles) {
+          _quickRewind(withIndicator: !_controlsVisible);
+          if (_controlsVisible) _showControls();
+          return KeyEventResult.handled;
+        }
         _keyboardSeek(
           -_accelerateSeekStep(
             _prefs.get(UserPreferences.skipBackLength),
@@ -6414,17 +6466,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             focusNode: _tvTransportFirstFocus,
             tooltip: l10n.playerTooltipPrevious,
           ),
-          OsdTransportButton.seekBack => _controlButton(
-            seekBackIcon(_prefs.get(UserPreferences.skipBackLength)),
-            onPressed: () =>
-                _seekRelative(-_prefs.get(UserPreferences.skipBackLength)),
-            size: size,
-            extent: extent,
-            tooltip: _tooltipMessage(
-              l10n.playerTooltipSeekBack,
-              shortcut: 'Left',
-            ),
-          ),
+          OsdTransportButton.seekBack => _rewindButton(l10n, size, extent),
           OsdTransportButton.playPause => StreamBuilder<bool>(
             stream: _state.playingStream,
             initialData: _state.isPlaying,
@@ -6548,10 +6590,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         final canBrowse = _canBrowseEpisodes(item);
         final hasCast = _hasCastCrew(item);
         final showSubtitleButton = _hasSubtitleChoices;
-        final canSeekSubtitles = !_castOwnsTransport && !_isCurrentPreroll &&
-            _currentPlaybackMediaStreams().any((stream) =>
-                stream['Type'] == 'Subtitle' && stream['Index'] != null &&
-                stream['Index'] == _manager.subtitleStreamIndex && isTextSubtitleStream(stream));
         final subtitleButtonIcon = _hasSubtitleStreams
             ? Icons.subtitles_outlined
             : Icons.download_rounded;
@@ -6646,7 +6684,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               extent: secondaryExtent,
               tooltip: l10n.subtitles,
             ),
-          if (canSeekSubtitles)
+          if (_canSeekSubtitles)
             for (final button in [OsdButton.previousSubtitle, OsdButton.nextSubtitle])
               if (shows(button))
                 button: _controlButton(
@@ -7284,12 +7322,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   void _doubleTapSkip({required bool forward}) {
-    final ms = _prefs.get(
-      forward
-          ? UserPreferences.skipForwardLength
-          : UserPreferences.skipBackLength,
-    );
-    _skipWithIndicator(forward ? ms : -ms);
+    if (forward) {
+      _skipWithIndicator(_prefs.get(UserPreferences.skipForwardLength));
+    } else {
+      _quickRewind(withIndicator: true);
+    }
   }
 
   // A seek with the controls hidden keeps them hidden and only shows how far
@@ -7304,6 +7341,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   void _skipWithIndicator(int ms) {
     _seekRelative(ms, showControls: false);
+    _showSkipIndicator(ms);
+  }
+
+  void _showSkipIndicator(int ms) {
     if (ms > 0) {
       _skipForwardAccum += ms;
       setState(() => _showSkipForward = true);
@@ -7773,17 +7814,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               extent: extent,
               tooltip: l10n.playerTooltipPrevious,
             ),
-            OsdTransportButton.seekBack => _controlButton(
-              seekBackIcon(_prefs.get(UserPreferences.skipBackLength)),
-              onPressed: () =>
-                  _seekRelative(-_prefs.get(UserPreferences.skipBackLength)),
-              size: size,
-              extent: extent,
-              tooltip: _tooltipMessage(
-                l10n.playerTooltipSeekBack,
-                shortcut: 'Left',
-              ),
-            ),
+            OsdTransportButton.seekBack => _rewindButton(l10n, size, extent),
             OsdTransportButton.playPause => _controlButton(
               isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
               onPressed: () =>
@@ -7817,6 +7848,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           },
         );
       },
+    );
+  }
+
+  Widget _rewindButton(AppLocalizations l10n, double size, double extent) {
+    final bySubtitle = _canSeekSubtitles;
+    return _controlButton(
+      bySubtitle ? Icons.replay_rounded : seekBackIcon(_prefs.get(UserPreferences.skipBackLength)),
+      onPressed: _quickRewind,
+      size: size,
+      extent: extent,
+      tooltip: _tooltipMessage(
+        bySubtitle ? l10n.previousSubtitle : l10n.playerTooltipSeekBack,
+        shortcut: 'Left',
+      ),
     );
   }
 

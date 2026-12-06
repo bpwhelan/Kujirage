@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +24,7 @@ import 'package:moonfin/data/services/theme_music_service.dart';
 import 'package:moonfin/l10n/app_localizations.dart';
 import 'package:moonfin/platform/pip_service.dart';
 import 'package:moonfin/playback/playback_lifecycle_handler.dart';
+import 'package:moonfin/playback/subtitle_cue_loader.dart';
 import 'package:moonfin/preference/preference_constants.dart';
 import 'package:moonfin/preference/user_preferences.dart';
 import 'package:moonfin/ui/screens/playback/video_player_screen.dart';
@@ -152,7 +155,45 @@ class _Users extends Fake implements UserRepository {
   User? get currentUser => null;
 }
 
+class _SubtitleBackend extends Fake implements PlayerBackend {
+  @override
+  Future<void> setVolume(double volume) async {}
+
+  @override
+  Duration get duration => const Duration(minutes: 2);
+
+  @override
+  LetterboxCropper get letterboxCropper => const UnsupportedLetterboxCropper();
+
+  @override
+  double get subtitleDelaySeconds => 0;
+
+  @override
+  bool get supportsLetterboxCrop => false;
+
+  @override
+  Future<void> configureSubtitleStyle({
+    int? textColor,
+    int? backgroundColor,
+    int? strokeColor,
+    double? fontSize,
+    int? fontWeight,
+    double? verticalOffset,
+    double? strokeScale,
+    int? shadowColor,
+    double? shadowOffset,
+    double? shadowBlur,
+    String? fontFamily,
+  }) async {}
+}
+
 class _Manager extends PlaybackManager {
+  @override
+  PlayerBackend? backend;
+
+  @override
+  int? subtitleStreamIndex;
+
   final transport = <String>[];
   final seeks = <Duration>[];
   final speeds = <double>[];
@@ -549,8 +590,60 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  Future<void> selectTextTrack(WidgetTester tester) async {
+    final dir = Directory.systemTemp.createTempSync('quick-rewind');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/lines.srt')
+      ..writeAsStringSync(
+        '1\n00:00:02,000 --> 00:00:06,000\nFirst\n\n'
+        '2\n00:00:11,000 --> 00:00:19,000\nSecond\n\n'
+        '3\n00:00:22,000 --> 00:00:50,000\nThird\n',
+      );
+    manager.backend = _SubtitleBackend();
+    manager.subtitleStreamIndex = 2;
+    manager.resolution = StreamResolutionResult(
+      streamUrl: '/local/video.mkv',
+      mediaSourceId: 'local',
+      playMethod: StreamPlayMethod.directPlay,
+      isLocalMedia: true,
+      mediaStreams: const [
+        {'Type': 'Subtitle', 'Index': 2, 'Codec': 'srt'},
+      ],
+      externalSubtitles: [
+        ExternalSubtitle(deliveryUrl: file.path, codec: 'srt', streamIndex: 2),
+      ],
+    );
+    await tester.runAsync(() async {
+      expect(await SubtitleCueLoader.load(manager, 2), hasLength(3));
+    });
+    manager.state.setDuration(const Duration(minutes: 2));
+    manager.state.setPosition(const Duration(seconds: 40));
+    await tester.pump();
+  }
+
+  testWidgets('quick rewind button and left double tap step back by line', (tester) async {
+    await selectTextTrack(tester);
+    await mountPlayer(tester);
+    await tester.tap(find.byIcon(Icons.replay_rounded));
+    await tester.pump();
+    expect(manager.seeks, [const Duration(seconds: 11)]);
+    await tester.tapAt(const Offset(100, 180));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tapAt(const Offset(100, 180));
+    await tester.pump();
+    expect(manager.seeks.last, const Duration(seconds: 2));
+    await tester.tap(find.byIcon(Icons.replay_rounded));
+    await tester.pump();
+    expect(manager.seeks.last, Duration.zero, reason: 'no earlier line');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   group('holding Left or Right on TV', () {
     Future<void> playOnTv(WidgetTester tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('kujirage/lookup'),
+        (_) async => null,
+      );
       PlatformDetection.setTvMode(true);
       addTearDown(() => PlatformDetection.setTvMode(false));
       await GetIt.instance<UserPreferences>().set(
@@ -623,6 +716,29 @@ void main() {
         [10, 10, 10, 30, 30, 30, 30, 30, 60, 60, 60, 60, 60, 60, 60, 60, 180, 180],
       );
       expect(heldSeekStepMs(60000, 5), 60000, reason: 'never below the set step');
+    });
+
+    testWidgets('Left taps rewind by line from hidden controls and the seek bar', (tester) async {
+      await selectTextTrack(tester);
+      await playOnTv(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await advance(tester, 200);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(manager.seeks, const [Duration(seconds: 11), Duration(seconds: 2)]);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('holding Left scrubs by time even with text subtitles', (tester) async {
+      await selectTextTrack(tester);
+      await playOnTv(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+      await advance(tester, 400);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(manager.seeks, [const Duration(seconds: 30)]);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('steps on a timer, not on key repeats', (tester) async {

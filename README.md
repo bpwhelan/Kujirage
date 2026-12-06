@@ -8,7 +8,7 @@ On Android TV, install the same APK and open it from the TV launcher. With a Jap
 
 Install the [latest Kujirage APK](https://github.com/bpwhelan/Kujirage/releases/latest/download/Kujirage-Android.apk) on phones, tablets and Android TVs. Kujirage checks GitHub for new releases on launch once a day. To update at any time, open **Settings → About → Check for updates**, select **Download**, then confirm the Android update prompt. The first time, Android may ask you to allow Kujirage to install apps.
 
-With a text subtitle track selected, open the playback controls and use **« Previous subtitle** or **» Next subtitle** beside the subtitle picker. Previous jumps to the start of the preceding line even halfway through the current line. Between lines it replays the most recent one.
+With text subtitles selected, tap **Rewind**, double-tap the left half of the video, or press **Left** on the remote while watching or using the seek bar. Each tap jumps to the start of the preceding line, even halfway through the current one. Between lines it replays the most recent one. Hold **Left** to scrub by time. Quick rewind uses your configured time step when there’s no earlier line or subtitle timing is unavailable. The **« Previous subtitle** and **» Next subtitle** buttons are also beside the subtitle picker.
 
 Open **Settings → Kujirage** (under **You** on phones) to manage dictionaries, Nagare and AnkiConnect. First launch installs Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. You can also import a Yomitan ZIP from storage or a URL, change dictionary priority or disable individual dictionaries.
 
