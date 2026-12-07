@@ -82,11 +82,16 @@ object Media3SessionController {
         player: Player,
         isPlaybackRequestCurrent: (() -> Boolean)? = null,
         onPlaybackRequest: ((Boolean) -> Unit)? = null,
+        handleQuickRewind: Boolean = false,
     ) {
         val sessionPlayer = if (isPlaybackRequestCurrent != null && onPlaybackRequest != null) {
             val wrapper = playbackIntentPlayer?.takeIf { it.rawPlayer === player }
                 ?: SessionPlaybackIntentPlayer(player).also { playbackIntentPlayer = it }
-            wrapper.updateRequestHandler(isPlaybackRequestCurrent, onPlaybackRequest)
+            wrapper.updateRequestHandler(
+                isCurrent = isPlaybackRequestCurrent,
+                onRequest = onPlaybackRequest,
+                onRewind = if (handleQuickRewind) ({ emitActivityAction("rewind") }) else null,
+            )
             wrapper
         } else {
             playbackIntentPlayer = null

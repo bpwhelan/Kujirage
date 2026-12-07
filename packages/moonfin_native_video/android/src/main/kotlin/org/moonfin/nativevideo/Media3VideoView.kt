@@ -3829,6 +3829,7 @@ class Media3VideoView(
             Media3SessionController.attachPlayer(
                 context = context,
                 player = sessionRawPlayer,
+                handleQuickRewind = role == "main" && args["isLive"] != true,
                 isPlaybackRequestCurrent = {
                     sessionSourceToken != null &&
                         rateSession.isCurrent(sessionSourceToken) &&

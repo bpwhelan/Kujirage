@@ -2143,6 +2143,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
     final action = event['action'] as String?;
     switch (action) {
+      case 'rewind':
+        _quickRewind();
+        if (!_isInPiP) _showControls(focusSeekbar: PlatformDetection.isTV);
+        return;
       case 'next':
         unawaited(
           _runSinglePlayerMutation(

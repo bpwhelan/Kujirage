@@ -18,7 +18,7 @@ class SessionPlaybackIntentPlayerTest {
         ) { proxy, method, args ->
             when (method.name) {
                 "getPlayWhenReady" -> playWhenReady
-                "play", "pause", "setPlayWhenReady" -> {
+                "play", "pause", "setPlayWhenReady", "seekBack" -> {
                     forwardedCalls++
                     if (method.name == "play") playWhenReady = true
                     if (method.name == "pause") playWhenReady = false
@@ -38,6 +38,34 @@ class SessionPlaybackIntentPlayerTest {
                 }
             }
         } as Player
+    }
+
+    @Test
+    fun `session rewind reaches the screen once and never also skips by time`() {
+        val probe = PlayerProbe()
+        val wrapper = SessionPlaybackIntentPlayer(probe.player)
+        var current = true
+        var rewinds = 0
+        wrapper.updateRequestHandler(
+            isCurrent = { current },
+            onRequest = {},
+            onRewind = { rewinds++ },
+        )
+
+        wrapper.seekBack()
+        assertEquals(1, rewinds)
+        assertEquals(0, probe.forwardedCalls)
+
+        current = false
+        wrapper.seekBack()
+        assertEquals(1, rewinds)
+        assertEquals(0, probe.forwardedCalls)
+
+        // A live source can reuse this player and must keep native rewind.
+        wrapper.updateRequestHandler(isCurrent = { true }, onRequest = {})
+        wrapper.seekBack()
+        assertEquals(1, rewinds)
+        assertEquals(1, probe.forwardedCalls)
     }
 
     @Test
