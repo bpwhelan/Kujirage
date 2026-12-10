@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -19,34 +16,12 @@ class KujirageLookupSettings extends StatefulWidget {
 }
 
 class _LookupSettingsState extends State<KujirageLookupSettings> {
-  Map<String, dynamic> _settings = {}, _dicts = {};
-  Timer? _timer;
-  bool _refreshing = false;
+  Map<String, dynamic> _settings = {};
 
   @override
   void initState() {
     super.initState();
     _reload();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _refresh());
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _refresh() async {
-    if (_refreshing) return;
-    _refreshing = true;
-    try {
-      final dicts = await lookupChannel.invokeMapMethod<String, dynamic>(
-        'dictionaries',
-      );
-      if (mounted && dicts != null) setState(() => _dicts = dicts);
-    } finally {
-      _refreshing = false;
-    }
   }
 
   Future<void> _reload() async {
@@ -54,7 +29,6 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
       'settings',
     );
     if (mounted && settings != null) setState(() => _settings = settings);
-    await _refresh();
   }
 
   Future<void> _call(String method, [Object? args]) async {
@@ -171,10 +145,6 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
   Widget build(BuildContext context) {
     final tv = PlatformDetection.isTV;
     final remote = LookupRemote.fromSettings(_settings);
-    final installed = [
-      for (final row in _dicts['installed'] as List? ?? [])
-        Map<String, dynamic>.from(row as Map),
-    ];
     return Scaffold(
       appBar: buildSettingsAppBar(
         context,
@@ -187,6 +157,8 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
               title: Text(
                 tv
                     ? 'Japanese subtitle lookup'
+                    : PlatformDetection.isWindows
+                    ? 'Hover over subtitles to look up Japanese'
                     : 'Tap subtitles to look up Japanese',
               ),
               subtitle: tv
@@ -215,64 +187,11 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
                 ],
               ),
             ],
-            _heading('Dictionaries'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                _dicts['status'] as String? ?? 'Opening dictionaries…',
+            const ListTile(
+              title: Text('Dictionaries'),
+              subtitle: Text(
+                'Manage Yomitan dictionaries on your Jellyfin server under Dashboard → Plugins → Kujirage Dictionaries.',
               ),
-            ),
-            for (final (index, entry) in installed.indexed)
-              ListTile(
-                title: Text(entry['name'] as String),
-                leading: Checkbox(
-                  value: entry['enabled'] as bool,
-                  onChanged: (_) => _call('toggle', {'name': entry['name']}),
-                ),
-                trailing: PopupMenuButton<String>(
-                  onSelected: (method) =>
-                      _call(method, {'name': entry['name']}),
-                  itemBuilder: (_) => [
-                    if (index > 0)
-                      const PopupMenuItem(
-                        value: 'moveUp',
-                        child: Text('Move up'),
-                      ),
-                    const PopupMenuItem(
-                      value: 'remove',
-                      child: Text('Remove dictionary'),
-                    ),
-                  ],
-                ),
-              ),
-            for (final name in _settings['starters'] as List? ?? [])
-              if (!installed.any((e) => e['source'] == name))
-                ListTile(
-                  title: Text(name as String),
-                  leading: const Icon(Icons.download),
-                  onTap: () => _call('download', {'source': name}),
-                ),
-            ListTile(
-              title: const Text('Import Yomitan ZIP'),
-              leading: const Icon(Icons.folder_open),
-              onTap: () async {
-                final result = await FilePicker.pickFiles(
-                  type: FileType.custom,
-                  allowedExtensions: ['zip'],
-                );
-                final path = result?.files.single.path;
-                if (path != null) await _call('importFile', {'path': path});
-              },
-            ),
-            ListTile(
-              title: const Text('Import from URL'),
-              leading: const Icon(Icons.link),
-              onTap: () async {
-                final url = await _prompt('Dictionary ZIP URL', '');
-                if (url != null && url.isNotEmpty) {
-                  await _call('download', {'source': url});
-                }
-              },
             ),
             _heading('Nagare'),
             _field('nagare', 'Nagare address', 'http://your-server:port'),

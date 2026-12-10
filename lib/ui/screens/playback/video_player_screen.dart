@@ -18,6 +18,10 @@ import 'package:playback_silo/playback_silo.dart'
         siloPlaybackUnavailableMessage,
         siloUpgradeRequiredMessage;
 import 'package:server_core/server_core.dart';
+import 'package:server_jellyfin/server_jellyfin.dart';
+
+import '../../../data/offline/connectivity_aware_media_server_client.dart';
+import '../../../lookup/subtitle_dictionary.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:volume_controller/volume_controller.dart';
 import 'package:window_manager/window_manager.dart';
@@ -3974,7 +3978,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     return [for (final cue in cues) if (cue.start <= at && at < cue.end) cue.text].join('\n').trim();
   }
 
-  Future<void> _openLookup({String? sentence, int offset = 0, LookupRemote? remote}) async {
+  FetchDefinitions? _dictionaryFor(dynamic item) {
+    final serverId = _serverIdForQueueItem(item);
+    final client = serverId == null
+        ? GetIt.instance<MediaServerClient>()
+        : _clientFactory.getClientIfExists(serverId);
+    final server = client is ConnectivityAwareMediaServerClient ? client.onlineClient : client;
+    return server is JellyfinMediaServerClient ? server.lookupSubtitle : null;
+  }
+
+  Future<void> _openLookup({String? sentence, int offset = 0, LookupRemote? remote, Future<void>? hoverClosed}) async {
     final backend = _activeBackend;
     if (_lookupOpen || _isInPiP || backend == null) return;
     final stream = _manager.subtitleStreamIndex;
@@ -3990,6 +4003,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     try {
       if (resume) await _manager.pause();
       if (!mounted || !sameItem() || _routeCovered) return;
+      if (hoverClosed != null) {
+        await hoverClosed;
+        return;
+      }
       final line = sentence ?? await _readRemoteCaption(backend, stream);
       if (!mounted || !sameItem() || _routeCovered) return;
       if (!isJapaneseLookupSentence(line)) {
@@ -3998,7 +4015,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       }
       await showFocusRestoringDialog<void>(
         context: context,
-        builder: (_) => LookupPopup(sentence: line, offset: offset, remote: remote),
+        builder: (_) => LookupPopup(sentence: line, offset: offset, remote: remote, fetch: _dictionaryFor(item)),
       );
     } finally {
       _lookupOpen = false;
@@ -4015,6 +4032,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final stream = _manager.subtitleStreamIndex;
     final source = _manager.currentResolution;
     return KujirageCaptions(
+      fetch: _dictionaryFor(item),
       key: ValueKey((backend, item is AggregatedItem ? item.id : item, source?.mediaSourceId, stream)),
       backend: backend,
       subtitleCodec: source?.mediaStreams.where(
@@ -4026,6 +4044,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         itemId: item is AggregatedItem ? item.id : null,
       ),
       onTap: (sentence, offset) => _openLookup(sentence: sentence, offset: offset),
+      onHoverSession: PlatformDetection.isWindows ? (closed) => _openLookup(hoverClosed: closed) : null,
     );
   }
 
@@ -4697,7 +4716,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     : SystemMouseCursors.basic,
                 onHover: (_) {
                   if (PlatformDetection.useDesktopUi) {
-                    if (_isHoverControlsSuppressed()) return;
+                    if (_lookupOpen || _isHoverControlsSuppressed()) return;
                     if (_isCurrentPreroll && _cinemaSkip.eligible) {
                       if (_cinemaSkipDismissedGeneration !=
                           _cinemaSkip.generation) {
@@ -4805,6 +4824,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                         ),
                       if (PlatformDetection.isAndroid && _canPeek)
                         _buildEnglishPeek(),
+                      if (PlatformDetection.isWindows && !_routeCovered && !_isInPiP &&
+                          !_castOwnsTransport && !_isOsdLocked && !_isCurrentPreroll &&
+                          _activeMediaKitBackend != null)
+                        _buildLookupCaptions(),
                       // Above the controls so the dim doesn't cover it.
                       ?_buildPlaybackStatsOverlay(
                         context,

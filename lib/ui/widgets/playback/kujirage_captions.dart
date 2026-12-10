@@ -7,7 +7,9 @@ import 'package:playback_core/playback_core.dart';
 import '../../../playback/media3_player_backend.dart';
 import '../../../playback/media_kit_player_backend.dart';
 import '../../../playback/subtitle_cues.dart';
+import '../../../lookup/subtitle_dictionary.dart';
 import 'kujirage_lookup.dart';
+import 'hover_lookup_caption.dart';
 
 final _japanese = RegExp(
   r'[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{2fa1f}]',
@@ -36,17 +38,22 @@ List<int> japaneseCaptionRanges(List<SubtitleCue> cues) {
 class KujirageCaptions extends StatefulWidget {
   const KujirageCaptions({
     super.key,
+    this.fetch,
     required this.backend,
     required this.subtitleCodec,
     required this.style,
     required this.loadCues,
     required this.onTap,
+    this.onHoverSession,
   });
   final PlayerBackend backend;
   final String? subtitleCodec;
   final SubtitleViewConfiguration style;
   final Future<List<SubtitleCue>?>? Function() loadCues;
   final void Function(String, int) onTap;
+  final Future<void> Function(Future<void>)? onHoverSession;
+  final FetchDefinitions? fetch;
+
   @override
   State<KujirageCaptions> createState() => _CaptionsState();
 }
@@ -170,6 +177,13 @@ class _CaptionsState extends State<KujirageCaptions> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.onHoverSession != null) {
+      return Align(alignment: Alignment.bottomCenter, child: Padding(
+        padding: widget.style.padding,
+        child: HoverLookupCaption(fetch: widget.fetch, line: _line, style: widget.style.style,
+          align: widget.style.textAlign, onSession: widget.onHoverSession!),
+      ));
+    }
     if (_line.isEmpty) return const SizedBox.shrink();
     final sentence = _line;
     return Align(

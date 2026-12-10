@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head><title>Kujirage Dictionaries</title></head>
+<body>
+<div id="kujirageDictionaries" data-role="page" class="page type-interior pluginConfigurationPage">
+  <div data-role="content"><div class="content-primary">
+    <form>
+      <h2>Kujirage Dictionaries</h2>
+      <label for="kujirageSources">Yomitan ZIP sources, highest priority first</label>
+      <textarea is="emby-textarea" id="kujirageSources" rows="8"></textarea>
+      <div class="fieldDescription">Enter one HTTPS URL or absolute server file path per line. Remove a line to disable that dictionary. Restart Jellyfin to apply changes.</div>
+      <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+    </form>
+  </div></div>
+  <script>
+    (() => {
+      const page = document.querySelector('#kujirageDictionaries');
+      const id = 'c7135e93-e912-4ec6-9ac9-10ba1c5f103a';
+      const sources = page.querySelector('textarea');
+      page.addEventListener('pageshow', async () => {
+        sources.value = (await ApiClient.getPluginConfiguration(id)).Sources;
+      });
+      page.querySelector('form').addEventListener('submit', async event => {
+        event.preventDefault();
+        const config = await ApiClient.getPluginConfiguration(id);
+        config.Sources = sources.value;
+        Dashboard.processPluginConfigurationUpdateResult(await ApiClient.updatePluginConfiguration(id, config));
+      });
+    })();
+  </script>
+</div>
+</body>
+</html>

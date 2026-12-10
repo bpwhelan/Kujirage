@@ -372,7 +372,7 @@ class MainActivity : AudioServiceActivity(), GamepadsCompatibleActivity {
         super.configureFlutterEngine(flutterEngine)
         engineHandedToActivity = flutterEngine
         UpdateApkProvider.attach(this, flutterEngine.dartExecutor.binaryMessenger)
-        org.moonfin.androidtv.lookup.LookupChannel.attach(this, flutterEngine.dartExecutor.binaryMessenger, (application as MoonfinApplication).dictionaries)
+        org.moonfin.androidtv.lookup.LookupChannel.attach(this, flutterEngine.dartExecutor.binaryMessenger)
 
         val bridge = LibretroBridge(
             flutterEngine,

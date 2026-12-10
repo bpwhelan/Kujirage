@@ -2,7 +2,9 @@
 
 <img src="assets/icons/app_icon.png" alt="Kujirage whale and jellyfish emblem" width="112" height="112">
 
-Kujirage is an Android phone, tablet and TV fork of Moonfin for looking up Japanese while watching. Tap a character in a Japanese text subtitle to pause and open the local dictionary. Tap another character in the popup to change the selection. **Exact character** starts the lookup at that character, including inside a compound. Close the popup to return to playback.
+Kujirage is a fork of Moonfin for looking up Japanese while watching on Windows and Android. On a phone or tablet, tap a character in a Japanese text subtitle to pause and open its definition from Jellyfin. Tap another character in the popup to change the selection. **Exact character** starts the lookup at that character, including inside a compound. Close the popup to return to playback.
+
+On Windows, select a Japanese text subtitle track and hover over a character to pause and look it up. Move along the line to look up another word, or move into the popup and select **Mine to Anki**. Moving away closes the popup and resumes playback if it was playing. Open Anki with AnkiConnect on the same PC. The default address is `http://127.0.0.1:8765`. Change the address, API key, deck or note type under **Settings → Kujirage**. Clear the address to disable mining.
 
 On Android TV, install the same APK and open it from the TV launcher. With a Japanese text subtitle selected, press **Up** to pause and open lookup. This works when the controls are hidden or the seek bar has focus. **Left / Right** move by word and holding either moves by character. **Up / Down** switch dictionaries and holding either scrolls a long definition. **OK** mines the displayed definition when AnkiConnect is configured. **Back** closes lookup and restores the previous playback state. Change the bindings under **Settings → Kujirage → Remote buttons**.
 
@@ -10,7 +12,9 @@ Install the [latest Kujirage APK](https://github.com/bpwhelan/Kujirage/releases/
 
 With text subtitles selected, tap **Rewind**, double-tap the left half of the video, or press **Left** on the remote while watching or using the seek bar. Each tap jumps to the start of the preceding line, even halfway through the current one. Between lines it replays the most recent one. Hold **Left** to scrub by time. Quick rewind uses your configured time step when there’s no earlier line or subtitle timing is unavailable. The **« Previous subtitle** and **» Next subtitle** buttons are also beside the subtitle picker.
 
-Open **Settings → Kujirage** (under **You** on phones) to manage dictionaries, Nagare and AnkiConnect. First launch installs Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. You can also import a Yomitan ZIP from storage or a URL, change dictionary priority or disable individual dictionaries.
+Install **Kujirage Dictionaries** on the Jellyfin server that serves the video. The plugin downloads and indexes Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. In Jellyfin, open **Dashboard → Plugins → Kujirage Dictionaries** to add Yomitan ZIPs from a URL or server path and set their priority. [Plugin installation and build instructions](jellyfin/README.md).
+
+Opening a subtitle fetches definitions for that line. Moving between its words reuses those results in memory. Long definitions load when opened. Upgrading Kujirage removes the old generated dictionary indexes from the device. Configure Nagare and AnkiConnect under **Settings → Kujirage** (under **You** on phones).
 
 To skip forward or back on Android TV without opening the controls, turn off **Settings → Playback → Player → Show seek bar when skipping**. Press **Down** whenever you want the seek bar.
 
@@ -18,7 +22,7 @@ To see the English line, hold and release **Up** on TV with the controls hidden 
 
 Enter a Nagare URL and tap **Import Anki settings** to copy its AnkiConnect address and sentence field. Mining creates a text note directly through AnkiConnect. Nagare handles its own media enhancement independently.
 
-To build the Android APK, clone this repository with `git clone --recurse-submodules` (or run `git submodule update --init --recursive` in an existing checkout), then run `flutter build apk --flavor mobile --release --dart-define=DISTRIBUTION_CHANNEL=apk`. On Windows, `.\build-android.ps1` also configures Flutter to generate the Android plugin registry without desktop symlink privileges. The local dictionary engine is [hoshidicts](https://github.com/Manhhao/hoshidicts), pinned to the revision used by Kujirage TV.
+To build the Android APK, run `flutter build apk --flavor mobile --release --dart-define=DISTRIBUTION_CHANNEL=apk`. On Windows, `.\build-android.ps1` also configures Flutter to generate the Android plugin registry without desktop symlink privileges.
 
 For each Android release, increment the version name and build number in `pubspec.yaml`, sign with the same key as the previous APK, and attach the universal APK as **Kujirage-Android.apk** to a published GitHub release tagged `v<version name>`. Mark it as the latest stable release so installed copies can discover it.
 

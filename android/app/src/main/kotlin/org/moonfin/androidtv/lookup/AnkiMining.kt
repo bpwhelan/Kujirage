@@ -5,9 +5,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal data class Definition(
+    val surface: String,
+    val word: String,
+    val reading: String,
+    val dictionary: String,
+    val meaning: String,
+    val rank: String,
+    val pitch: String,
+)
+
+internal val lookupHttp = OkHttpClient.Builder().retryOnConnectionFailure(false).build()
 
 private fun json(vararg pairs: Pair<String, Any?>) = JSONObject().apply { pairs.forEach { (k, v) -> put(k, v) } }
 

@@ -109,6 +109,7 @@ import 'home_rows_image_type_screen.dart';
 import 'emulator_cores_screen.dart';
 import 'achievements_screen.dart';
 import 'downloaded_games_screen.dart';
+import '../../../lookup/lookup_channel.dart';
 import 'kujirage_lookup_settings.dart';
 import 'library_order_screen.dart';
 import 'library_settings_screen.dart';
@@ -179,7 +180,7 @@ Widget playerSettingsScreenForTesting() => const _VideoPlaybackScreen();
 bool get _showThemeEditorEntry =>
     PlatformDetection.isWeb && webRuntimeConfig.pluginMode;
 
-bool get _showKujirageSettings => PlatformDetection.isAndroid;
+bool get _showKujirageSettings => supportsSubtitleLookup;
 
 const _kujirageSettingsDescription =
     'Japanese dictionaries, Nagare and AnkiConnect';

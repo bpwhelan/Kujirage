@@ -230,6 +230,19 @@ class JellyfinMediaServerClient extends MediaServerClient {
   late final GamesApi gamesApi = MoonbaseGamesApi(
       _dio, () => _baseUrl, () => _accessToken, ServerType.jellyfin);
 
+  Future<List<dynamic>> lookupSubtitle(
+    String sentence,
+    List<int> offsets, {
+    String? dictionary,
+  }) async {
+    final response = await _dio.post<dynamic>(
+      '/Kujirage/Lookup',
+      data: {'sentence': sentence, 'offsets': offsets, 'dictionary': ?dictionary},
+      options: Options(receiveTimeout: const Duration(seconds: 8)),
+    );
+    return response.data as List<dynamic>;
+  }
+
   @override
   void dispose() {
     _dio.close();
