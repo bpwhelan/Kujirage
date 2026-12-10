@@ -13,8 +13,11 @@ internal static class NativeEngine
         {
             if (name != Library) return IntPtr.Zero;
             // Jellyfin scans *.dll recursively for managed assemblies.
-            const string filename = Library + ".native";
-            return NativeLibrary.Load(Path.Combine(Path.GetDirectoryName(assembly.Location)!, "native", filename));
+            string platform = OperatingSystem.IsWindows() ? "windows" :
+                OperatingSystem.IsLinux() ? "linux" : throw new PlatformNotSupportedException();
+            string cpu = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+            return NativeLibrary.Load(Path.Combine(Path.GetDirectoryName(assembly.Location)!, "native",
+                $"{platform}-{cpu}", Library + ".native"));
         });
     }
 

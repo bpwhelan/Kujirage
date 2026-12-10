@@ -1,8 +1,17 @@
 # Kujirage Dictionaries for Jellyfin
 
-Download the plugin ZIP for your Jellyfin version and server operating system from the [Kujirage releases](https://github.com/bpwhelan/Kujirage/releases). The prebuilt packages target x64. Linux packages for Kujirage 3.1.9 require glibc 2.38 or newer. Use the 10.11 package for Jellyfin 10.11.x and the 12 package for Jellyfin 12.x.
+## Install from the Jellyfin dashboard
 
-Extract the ZIP into a dedicated `Kujirage` folder inside Jellyfin’s plugins directory, then restart Jellyfin. The folder should contain `Jellyfin.Plugin.Kujirage.dll` and `native/kujirage_lookup.native`. For the official Docker image the destination is normally `/config/plugins/Kujirage`.
+1. Open **Dashboard → Plugins → Repositories** and add a repository named **Kujirage**. Paste this URL and save.
+
+   ```text
+   https://raw.githubusercontent.com/bpwhelan/Kujirage/main/jellyfin/manifest.json
+   ```
+
+2. Open the plugin **Catalog**, select **Kujirage Dictionaries** and choose **Install**. If you previously copied the plugin by hand, select the newer catalog version and install it once.
+3. Restart Jellyfin. Future versions are available through Jellyfin’s **Update Plugins** scheduled task. Restart Jellyfin after an update to load the new version.
+
+The same repository supports Jellyfin 10.11.x and 12.x on x64 Windows and Linux, including Linux containers with glibc 2.38 or newer. Jellyfin selects the compatible package.
 
 On first startup the plugin downloads and indexes Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. The indexes live under Jellyfin’s data directory in `kujirage-dictionaries`. Clients use their existing Jellyfin login and the server for the current video. Dictionary lookup requires a connection to that server.
 
@@ -24,3 +33,13 @@ python jellyfin/package.py
 ```
 
 The ZIPs are written to `build/kujirage-plugin/`. Both packages include the native engine built on that host. The engine uses the pinned [hoshidicts submodule](../native/hoshidicts).
+
+## Publish a catalog update
+
+Increase the assembly versions in `Kujirage.csproj`. Keep the 10.11 builds on the 1.x line and the 12 builds on 2.x so Jellyfin prefers the correct build when the server upgrades. Build the Linux x64 and Windows x64 engines from the same source revision, then run the following command with their paths.
+
+```sh
+python jellyfin/package.py --catalog-tag TAG --linux-x64 /path/to/libkujirage_lookup.so --windows-x64 /path/to/kujirage_lookup.dll --output build/kujirage-catalog
+```
+
+Copy the generated `manifest.json` to `jellyfin/manifest.json` and commit it. Tag that commit and publish the two generated ZIPs on its GitHub release with `--latest=false` so the Android updater keeps finding the app release. Push the manifest to `main` once both downloads are live. The manifest checksums correspond to the exact ZIPs from that build.

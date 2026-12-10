@@ -1,0 +1,26 @@
+[
+  {
+    "guid": "c7135e93-e912-4ec6-9ac9-10ba1c5f103a",
+    "name": "Kujirage Dictionaries",
+    "overview": "Look up Japanese subtitles in Kujirage using dictionaries on your Jellyfin server.",
+    "description": "Hosts and indexes Yomitan dictionaries for Kujirage. Supports x64 Windows and x64 Linux with glibc 2.38 or newer.",
+    "owner": "bpwhelan",
+    "category": "General",
+    "versions": [
+      {
+        "version": "2.1.0.0",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/bpwhelan/Kujirage/releases/download/dictionaries-2026.12.10/Kujirage-Jellyfin-12-x64.zip",
+        "checksum": "3deb83492f23dfc37cbd06d1fd2a2caa",
+        "timestamp": "2026-12-10T20:16:19+00:00"
+      },
+      {
+        "version": "1.1.0.0",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/bpwhelan/Kujirage/releases/download/dictionaries-2026.12.10/Kujirage-Jellyfin-10.11-x64.zip",
+        "checksum": "9edc1663b25bccc4d2c7d44af98ca397",
+        "timestamp": "2026-12-10T20:16:19+00:00"
+      }
+    ]
+  }
+]
