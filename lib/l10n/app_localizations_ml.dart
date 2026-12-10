@@ -12584,6 +12584,13 @@ class AppLocalizationsMl extends AppLocalizations {
       'ഫാസ്റ്റ് ഫോർവേഡ് ബട്ടൺ അമർത്തിയാൽ എത്ര സെക്കൻ്റുകൾ മുന്നോട്ട് കുതിക്കണം.';
 
   @override
+  String get showSeekBarWhenSkipping => 'Show seek bar when skipping';
+
+  @override
+  String get showSeekBarWhenSkippingDescription =>
+      'Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.';
+
+  @override
   String get settingsHideControlsAfter => 'Hide Controls After';
 
   @override

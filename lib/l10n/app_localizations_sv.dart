@@ -12559,6 +12559,13 @@ class AppLocalizationsSv extends AppLocalizations {
       'Hur många sekunder att hoppa framåt efter att ha tryckt på snabbspolningsknappen.';
 
   @override
+  String get showSeekBarWhenSkipping => 'Show seek bar when skipping';
+
+  @override
+  String get showSeekBarWhenSkippingDescription =>
+      'Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.';
+
+  @override
   String get settingsHideControlsAfter => 'Dölj kontrollerna efter';
 
   @override

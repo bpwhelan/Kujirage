@@ -191,7 +191,7 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
               ),
               subtitle: tv
                   ? Text(
-                      'Press ${remote.label(LookupButton.open)} during playback with the controls hidden.',
+                      'Press ${remote.label(LookupButton.open)} with the controls hidden or the seek bar focused.',
                     )
                   : null,
               value: _settings['enabled'] as bool? ?? true,

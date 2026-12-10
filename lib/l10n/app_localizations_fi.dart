@@ -12575,6 +12575,13 @@ class AppLocalizationsFi extends AppLocalizations {
       'Kuinka monta sekuntia hyppää eteenpäin eteenpäinkelauspainikkeen painamisen jälkeen.';
 
   @override
+  String get showSeekBarWhenSkipping => 'Show seek bar when skipping';
+
+  @override
+  String get showSeekBarWhenSkippingDescription =>
+      'Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.';
+
+  @override
   String get settingsHideControlsAfter =>
       'Piilota hallintapainikkeet sen jälkeen, kun';
 

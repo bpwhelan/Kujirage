@@ -21934,6 +21934,18 @@ abstract class AppLocalizations {
   /// **'How many seconds to jump forward after pressing the fast forward button.'**
   String get settingsSkipForwardLengthDescription;
 
+  /// No description provided for @showSeekBarWhenSkipping.
+  ///
+  /// In en, this message translates to:
+  /// **'Show seek bar when skipping'**
+  String get showSeekBarWhenSkipping;
+
+  /// No description provided for @showSeekBarWhenSkippingDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.'**
+  String get showSeekBarWhenSkippingDescription;
+
   /// Playback setting for how long the player controls stay on screen after the last input
   ///
   /// In en, this message translates to:

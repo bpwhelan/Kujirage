@@ -2145,7 +2145,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     switch (action) {
       case 'rewind':
         _quickRewind();
-        if (!_isInPiP) _showControls(focusSeekbar: PlatformDetection.isTV);
+        if (!_isInPiP && !_keepSeekBarHidden) {
+          _showControls(focusSeekbar: PlatformDetection.isTV);
+        }
         return;
       case 'next':
         unawaited(
@@ -3797,9 +3799,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       return;
     }
     final ms = heldSeekStepMs(_heldSeekBaseMs, ++_heldSeekCount);
-    _seekRelativeAccumulate(
-      _heldSeekKey == LogicalKeyboardKey.arrowLeft ? -ms : ms,
-    );
+    final delta = _heldSeekKey == LogicalKeyboardKey.arrowLeft ? -ms : ms;
+    if (_keepSeekBarHidden) {
+      _seekRelative(delta, showControls: false);
+    } else {
+      _seekRelativeAccumulate(delta);
+    }
   }
 
   void _endHeldSeek() {
@@ -3812,20 +3817,28 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       .get(UserPreferences.appleTvClickpadSeekMode)
       .allowsSeek(controlsVisible: _controlsVisible, playing: !_state.isPaused);
 
+  bool get _keepSeekBarHidden =>
+      !_controlsVisible && PlatformDetection.isAndroid && PlatformDetection.isTV &&
+      !_prefs.get(UserPreferences.showSeekBarWhenSkipping);
+
   bool _lookupOpen = false;
 
   LookupRemote? _lookupRemote;
   final _englishPeekRequests = StreamController<double?>.broadcast(sync: true);
   ({Duration time, double position})? _lookupPress;
 
-  bool get _canPeek => !_controlsVisible && !_showNextUp && !_isOsdLocked &&
+  bool get _canPeek =>
+      ((!_controlsVisible && !_isSeeking) ||
+          (PlatformDetection.isTV && _tvSeekbarFocus.hasPrimaryFocus)) &&
+      !_showNextUp && !_isOsdLocked &&
       !_isInPiP && !_routeCovered && !_castOwnsTransport && !_isCurrentPreroll &&
-      !_isCinemaSkipVisible && !_isSeeking &&
+      !_isCinemaSkipVisible &&
       (_activeMediaKitBackend != null || _activeMedia3Backend != null);
 
   double _subtitlePosition() {
     final backend = _activeBackend!;
-    return backend.position.inMicroseconds / 1000000 - backend.subtitleDelaySeconds;
+    final position = _isSeeking ? _scrubBasePosition : backend.position;
+    return position.inMicroseconds / 1000000 - backend.subtitleDelaySeconds;
   }
 
   Future<void> _loadLookupRemote() async {
@@ -3941,10 +3954,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   Future<String> _readRemoteCaption(PlayerBackend backend, int? stream) async {
     // Read the native renderer at the paused frame. Some ASS/sidecar renderers
     // expose only timed track events, which the subtitle timeline already loads.
-    final position = backend.position;
+    // A scrub preview can point to a different line from the paused renderer.
+    final preview = _isSeeking ? _scrubBasePosition : null;
+    final position = preview ?? backend.position;
     String text = '';
-    if (backend is MediaKitPlayerBackend) text = await backend.lookupCaption();
-    if (backend is Media3PlayerBackend) {
+    if (preview == null && backend is MediaKitPlayerBackend) text = await backend.lookupCaption();
+    if (preview == null && backend is Media3PlayerBackend) {
       final cue = await backend.lookupCaption();
       text = cue?['text'] as String? ?? '';
     }
@@ -4379,7 +4394,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             } else if (_beginHeldSeek(
               event,
               (ms) => _seekRelative(ms, showControls: false),
-            )) {
+            ) && !_keepSeekBarHidden) {
               _showControls(focusSeekbar: true);
             }
             return KeyEventResult.handled;
@@ -4429,12 +4444,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           unawaited(_manager.previous());
           return KeyEventResult.handled;
         case LogicalKeyboardKey.mediaFastForward:
-          _seekRelative(_prefs.get(UserPreferences.skipForwardLength));
-          _showControls(focusSeekbar: PlatformDetection.isTV);
+          _seekRelative(_prefs.get(UserPreferences.skipForwardLength), showControls: false);
+          if (!_keepSeekBarHidden) _showControls(focusSeekbar: PlatformDetection.isTV);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.mediaRewind:
           _quickRewind();
-          _showControls(focusSeekbar: PlatformDetection.isTV);
+          if (!_keepSeekBarHidden) _showControls(focusSeekbar: PlatformDetection.isTV);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.closedCaptionToggle:
           if (event is KeyDownEvent && _hasSubtitleChoices) {
@@ -4743,8 +4758,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           !_castOwnsTransport && !_isOsdLocked && !_isCurrentPreroll &&
                           (_activeMediaKitBackend != null || _activeMedia3Backend != null))
                         _buildLookupCaptions(),
-                      if (PlatformDetection.isAndroid && _canPeek)
-                        _buildEnglishPeek(),
                       if (_controlsVisible &&
                           !_isOsdLocked &&
                           !hideOsdForPreroll)
@@ -4790,6 +4803,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                             ),
                           ),
                         ),
+                      if (PlatformDetection.isAndroid && _canPeek)
+                        _buildEnglishPeek(),
                       // Above the controls so the dim doesn't cover it.
                       ?_buildPlaybackStatsOverlay(
                         context,
@@ -6017,9 +6032,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           child: Focus(
                             focusNode: _tvSeekbarFocus,
                             onKeyEvent: (node, event) {
-                              if (!PlatformDetection.isTV ||
-                                  (event is! KeyDownEvent &&
-                                      event is! KeyRepeatEvent)) {
+                              if (!PlatformDetection.isTV) return KeyEventResult.ignored;
+                              if (_handleLookupButton(event) == KeyEventResult.handled) {
+                                return KeyEventResult.handled;
+                              }
+                              if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
                                 return KeyEventResult.ignored;
                               }
                               switch (event.logicalKey) {

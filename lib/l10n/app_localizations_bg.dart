@@ -12561,6 +12561,13 @@ class AppLocalizationsBg extends AppLocalizations {
       'Колко секунди да прескочите напред след натискане на бутона за бързо превъртане напред.';
 
   @override
+  String get showSeekBarWhenSkipping => 'Show seek bar when skipping';
+
+  @override
+  String get showSeekBarWhenSkippingDescription =>
+      'Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.';
+
+  @override
   String get settingsHideControlsAfter => 'Hide Controls After';
 
   @override

@@ -11972,6 +11972,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsSkipForwardLengthDescription => '按快进按钮后快进多少秒。';
 
   @override
+  String get showSeekBarWhenSkipping => 'Show seek bar when skipping';
+
+  @override
+  String get showSeekBarWhenSkippingDescription =>
+      'Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.';
+
+  @override
   String get settingsHideControlsAfter => '控制栏隐藏延迟';
 
   @override

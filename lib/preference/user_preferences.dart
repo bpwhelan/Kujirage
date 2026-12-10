@@ -3276,6 +3276,11 @@ class UserPreferences extends ChangeNotifier {
     defaultValue: 30000,
   );
 
+  static final showSeekBarWhenSkipping = Preference(
+    key: 'showSeekBarWhenSkipping',
+    defaultValue: true,
+  );
+
   static final appleTvClickpadSeekMode = EnumPreference(
     key: 'appleTvClickpadSeekMode',
     defaultValue: AppleTvClickpadSeekMode.always,

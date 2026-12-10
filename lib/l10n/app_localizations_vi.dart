@@ -12481,6 +12481,13 @@ class AppLocalizationsVi extends AppLocalizations {
       'Nhảy về phía trước bao nhiêu giây sau khi nhấn nút tua đi nhanh.';
 
   @override
+  String get showSeekBarWhenSkipping => 'Show seek bar when skipping';
+
+  @override
+  String get showSeekBarWhenSkippingDescription =>
+      'Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.';
+
+  @override
   String get settingsHideControlsAfter => 'Hide Controls After';
 
   @override

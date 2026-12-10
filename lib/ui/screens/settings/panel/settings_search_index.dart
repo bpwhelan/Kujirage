@@ -1785,6 +1785,13 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
     video.leaf('skipForwardLength', l10n.skipForwardLength, keywords: [
       'seek forward',
     ]),
+    if (PlatformDetection.isAndroid && PlatformDetection.isTV)
+      video.leaf(
+        'showSeekBarWhenSkipping',
+        l10n.showSeekBarWhenSkipping,
+        subtitle: l10n.showSeekBarWhenSkippingDescription,
+        keywords: ['remote', 'seek bar', 'skip', 'hide controls'],
+      ),
     if (PlatformDetection.isAppleTV)
       video.leaf(
         'appleTvClickpadSeekMode',

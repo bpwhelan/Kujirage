@@ -12703,6 +12703,13 @@ class AppLocalizationsCa extends AppLocalizations {
       'Quants segons cal saltar endavant després de prémer el botó d\'avançament ràpid.';
 
   @override
+  String get showSeekBarWhenSkipping => 'Show seek bar when skipping';
+
+  @override
+  String get showSeekBarWhenSkippingDescription =>
+      'Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.';
+
+  @override
   String get settingsHideControlsAfter => 'Amaga els controls després de';
 
   @override

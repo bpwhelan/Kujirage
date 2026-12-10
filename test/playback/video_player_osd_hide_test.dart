@@ -23,6 +23,7 @@ import 'package:moonfin/data/services/media_server_client_factory.dart';
 import 'package:moonfin/data/services/theme_music_service.dart';
 import 'package:moonfin/l10n/app_localizations.dart';
 import 'package:moonfin/platform/pip_service.dart';
+import 'package:moonfin/playback/media3_player_backend.dart';
 import 'package:moonfin/playback/playback_lifecycle_handler.dart';
 import 'package:moonfin/playback/subtitle_cue_loader.dart';
 import 'package:moonfin/preference/preference_constants.dart';
@@ -30,6 +31,7 @@ import 'package:moonfin/preference/user_preferences.dart';
 import 'package:moonfin/ui/screens/playback/video_player_screen.dart';
 import 'package:moonfin/ui/screensaver/screensaver_controller.dart';
 import 'package:moonfin/ui/widgets/marquee_text.dart';
+import 'package:moonfin/ui/widgets/playback/kujirage_lookup.dart';
 import 'package:moonfin/ui/widgets/playback/next_up_overlay.dart';
 import 'package:moonfin/ui/widgets/playback/skip_segment_overlay.dart';
 import 'package:moonfin/util/platform_detection.dart';
@@ -738,6 +740,70 @@ void main() {
       await tester.pump();
       expect(manager.seeks, [const Duration(seconds: 30)]);
       await tester.pump(const Duration(seconds: 2));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('TV skips with the seek bar hidden until Down opens it', (tester) async {
+      await GetIt.instance<UserPreferences>().set(UserPreferences.showSeekBarWhenSkipping, false);
+      await selectTextTrack(tester);
+      await playOnTv(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await advance(tester, 30);
+      expect(manager.seeks, [const Duration(seconds: 11)]);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+      await advance(tester, 500);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+      expect(manager.seeks.last, const Duration(seconds: 41));
+      expect(find.byType(Slider), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.mediaRewind);
+      await tester.pump();
+      expect(manager.seeks.last, const Duration(seconds: 11));
+      await tester.sendKeyEvent(LogicalKeyboardKey.mediaFastForward);
+      await tester.pump();
+      expect(manager.seeks.last, const Duration(seconds: 21));
+      expect(find.byType(Slider), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await advance(tester, 100);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'video_player_tv_seekbar');
+      expect(find.byType(Slider), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('Up peeks on hold and opens lookup on tap from the focused TV seek bar', (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(lookupChannel, (call) async => switch (call.method) {
+        'settings' => {'enabled': true},
+        'tokens' => [0],
+        'lookup' => {'pages': [], 'start': 0, 'mining': false, 'message': ''},
+        _ => null,
+      });
+      for (final name in ['moonfin/media3_video_events', 'moonfin/media3_video_control']) {
+        messenger.setMockMethodCallHandler(MethodChannel(name), (call) async =>
+            call.method == 'lookupCaption' ? {'text': '日本語'} : null);
+      }
+      PlatformDetection.setTvMode(true);
+      addTearDown(() => PlatformDetection.setTvMode(false));
+      final backend = Media3PlayerBackend(GetIt.instance<UserPreferences>());
+      addTearDown(backend.dispose);
+      manager.backend = backend;
+      manager.subtitleStreamIndex = 2;
+      await mountPlayer(tester);
+      await advance(tester, 100);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'video_player_tv_seekbar');
+      // WidgetTester's key helpers timestamp both ends at zero.
+      final seekBar = FocusManager.instance.primaryFocus!;
+      for (final event in const [
+        KeyDownEvent(physicalKey: PhysicalKeyboardKey.arrowUp, logicalKey: LogicalKeyboardKey.arrowUp, timeStamp: Duration.zero),
+        KeyUpEvent(physicalKey: PhysicalKeyboardKey.arrowUp, logicalKey: LogicalKeyboardKey.arrowUp, timeStamp: Duration(milliseconds: 600)),
+      ]) {
+        expect(seekBar.onKeyEvent!(seekBar, event), KeyEventResult.handled);
+      }
+      await tester.pump();
+      expect(find.text('No English text subtitle track'), findsOneWidget);
+      expect(find.byType(LookupPopup), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(tester.widget<LookupPopup>(find.byType(LookupPopup)).sentence, '日本語');
       await tester.pumpWidget(const SizedBox());
     });
 

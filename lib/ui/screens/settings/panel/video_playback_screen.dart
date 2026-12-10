@@ -174,6 +174,13 @@ class _VideoPlaybackScreen extends StatelessWidget {
                   60000: l10n.settingsSixtySeconds,
                 },
               ),
+              if (PlatformDetection.isAndroid && PlatformDetection.isTV)
+                SwitchPreferenceTile(
+                  preference: UserPreferences.showSeekBarWhenSkipping,
+                  title: l10n.showSeekBarWhenSkipping,
+                  subtitle: l10n.showSeekBarWhenSkippingDescription,
+                  icon: Icons.fast_forward_outlined,
+                ),
               if (PlatformDetection.isAppleTV)
                 EnumPreferenceTile<AppleTvClickpadSeekMode>(
                   preference: UserPreferences.appleTvClickpadSeekMode,

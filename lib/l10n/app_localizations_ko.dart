@@ -12128,6 +12128,13 @@ class AppLocalizationsKo extends AppLocalizations {
       '빨리감기 버튼을 누른 후 앞으로 이동할 시간(초)입니다.';
 
   @override
+  String get showSeekBarWhenSkipping => 'Show seek bar when skipping';
+
+  @override
+  String get showSeekBarWhenSkippingDescription =>
+      'Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.';
+
+  @override
   String get settingsHideControlsAfter => 'Hide Controls After';
 
   @override

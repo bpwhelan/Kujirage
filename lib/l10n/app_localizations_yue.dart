@@ -12198,6 +12198,13 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsSkipForwardLengthDescription => '按下快轉按鈕後快轉多少秒。';
 
   @override
+  String get showSeekBarWhenSkipping => 'Show seek bar when skipping';
+
+  @override
+  String get showSeekBarWhenSkippingDescription =>
+      'Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.';
+
+  @override
   String get settingsHideControlsAfter => 'Hide Controls After';
 
   @override

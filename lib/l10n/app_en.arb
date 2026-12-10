@@ -11653,6 +11653,8 @@
   "settingsFortyFiveSeconds": "45 seconds",
   "settingsSixtySeconds": "60 seconds",
   "settingsSkipForwardLengthDescription": "How many seconds to jump forward after pressing the fast forward button.",
+  "showSeekBarWhenSkipping": "Show seek bar when skipping",
+  "showSeekBarWhenSkippingDescription": "Turn off to keep the controls hidden when you skip with the remote. Press Down to open them.",
   "settingsHideControlsAfter": "Hide Controls After",
   "@settingsHideControlsAfter": {
     "description": "Playback setting for how long the player controls stay on screen after the last input"
