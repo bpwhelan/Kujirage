@@ -150,6 +150,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -590,6 +592,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: recursive
 
       - uses: subosito/flutter-action@v2
         with:
@@ -691,6 +695,8 @@ jobs:
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: recursive
 
       - name: Verify ARM64 runner
         shell: pwsh

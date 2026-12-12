@@ -12,7 +12,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.File
 import java.util.Locale
 
 internal object LookupChannel {
@@ -22,8 +21,6 @@ internal object LookupChannel {
 
     fun attach(context: Context, messenger: BinaryMessenger) {
         val app = context.applicationContext
-        // Older versions stored generated indexes and temporary imports here.
-        scope.launch(Dispatchers.IO) { File(app.filesDir, "japanese-dictionaries").deleteRecursively() }
         val config = LookupConfig(app)
         val mining = AnkiMining(config)
         MethodChannel(messenger, "kujirage/lookup").setMethodCallHandler { call, result ->
@@ -43,6 +40,9 @@ internal object LookupChannel {
                         "setAllowDuplicate" -> { config.allowDuplicate = call.arguments as Boolean; null }
                         "set" -> { val key = arg("key"); require(key in settings); config.set(key, arg("value")); null }
                         "importNagare" -> { config.importAnkiSettings(); null }
+                        "legacyDictionaryPreferences" -> app
+                            .getSharedPreferences("japanese-dictionaries", Context.MODE_PRIVATE).all
+                            .filterKeys { it.startsWith("order/") || it.startsWith("off/") }
                         "tokens" -> wordStarts(arg("sentence"))
                         "mine" -> {
                             val row = requireNotNull(call.argument<List<String>>("entry"))

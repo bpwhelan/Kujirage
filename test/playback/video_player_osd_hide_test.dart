@@ -22,6 +22,7 @@ import 'package:moonfin/data/services/cast/native_dlna_channel.dart';
 import 'package:moonfin/data/services/media_server_client_factory.dart';
 import 'package:moonfin/data/services/theme_music_service.dart';
 import 'package:moonfin/l10n/app_localizations.dart';
+import 'package:moonfin/lookup/local_dictionaries.dart';
 import 'package:moonfin/platform/pip_service.dart';
 import 'package:moonfin/playback/media3_player_backend.dart';
 import 'package:moonfin/playback/playback_lifecycle_handler.dart';
@@ -743,8 +744,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('TV skips with the seek bar hidden until Down opens it', (tester) async {
-      await GetIt.instance<UserPreferences>().set(UserPreferences.showSeekBarWhenSkipping, false);
+    testWidgets('TV skips with the seek bar hidden by default until Down opens it', (tester) async {
       await selectTextTrack(tester);
       await playOnTv(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
@@ -774,7 +774,6 @@ void main() {
       messenger.setMockMethodCallHandler(lookupChannel, (call) async => switch (call.method) {
         'settings' => {'enabled': true},
         'tokens' => [0],
-        'lookup' => {'pages': [], 'start': 0, 'mining': false, 'message': ''},
         _ => null,
       });
       for (final name in ['moonfin/media3_video_events', 'moonfin/media3_video_control']) {
@@ -803,11 +802,17 @@ void main() {
       expect(find.byType(LookupPopup), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pumpAndSettle();
-      expect(tester.widget<LookupPopup>(find.byType(LookupPopup)).sentence, '日本語');
+      final popup = tester.widget<LookupPopup>(find.byType(LookupPopup));
+      expect(popup.sentence, '日本語');
+      expect(popup.fetch, localDictionaries.lookup);
       await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('steps on a timer, not on key repeats', (tester) async {
+      await GetIt.instance<UserPreferences>().set(
+        UserPreferences.showSeekBarWhenSkipping,
+        true,
+      );
       await playOnTv(tester);
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);

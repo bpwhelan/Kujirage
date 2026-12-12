@@ -127,7 +127,7 @@ class SubtitleDictionary {
     if (request == null) {
       throw PlatformException(
         code: 'server',
-        message: 'Subtitle lookup requires a Jellyfin server with Kujirage Dictionaries.',
+        message: 'Switch to on-device dictionaries in Settings → Kujirage to look up subtitles for this video.',
       );
     }
     try {
@@ -161,6 +161,8 @@ class SubtitleDictionary {
         throw const FormatException();
       }
       return result;
+    } on PlatformException {
+      rethrow;
     } on DioException catch (e) {
       final response = e.response;
       final message = switch (response?.statusCode) {

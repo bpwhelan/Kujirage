@@ -1,7 +1,7 @@
 name: moonfin
 description: "Moonfin - Jellyfin & Emby media client for mobile, tablet, and desktop"
 publish_to: 'none'
-version: 3.1.9+30000173
+version: 3.2.0+30000174
 
 moonfin:
   beta: false
@@ -155,6 +155,7 @@ dependencies:
     path: packages/moonfin_native_video
   url_launcher: ^6.3.2
   file_picker: ^11.0.2
+  synchronized: ^3.3.1
   emoji_picker_flutter: ^4.5.4
   webview_flutter: ^4.13.1
   flutter_inappwebview: ^6.1.5

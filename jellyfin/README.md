@@ -13,7 +13,7 @@
 
 The same repository supports Jellyfin 10.11.x and 12.x on x64 Windows and Linux, including Linux containers with glibc 2.38 or newer. Jellyfin selects the compatible package.
 
-On first startup the plugin downloads and indexes Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. The indexes live under Jellyfin’s data directory in `kujirage-dictionaries`. Clients use their existing Jellyfin login and the server for the current video. Dictionary lookup requires a connection to that server.
+On first startup the plugin downloads and indexes Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. The indexes live under Jellyfin’s data directory in `kujirage-dictionaries`. To use them, turn on **Use Jellyfin dictionaries** under **Settings → Kujirage** on each client. In this mode, the app uses the Jellyfin login and connection for the current video.
 
 ## Change dictionaries
 
@@ -23,7 +23,7 @@ A local ZIP is reindexed when its contents change. A URL is downloaded once per 
 
 ## Build the packages
 
-Use Python 3, .NET SDK 10, CMake 3.22.1 or later and a C++23 compiler. On Windows use Visual Studio 2022 with the Desktop C++ workload. On Linux use a recent GCC (tested with GCC 15) and build for the server’s architecture and glibc version.
+Use Python 3, .NET SDK 10, CMake 3.31 or later and a C++23 compiler. On Windows use Visual Studio 2022 with the Desktop C++ workload. On Linux use a recent GCC (tested with GCC 15) and build for the server’s architecture and glibc version.
 
 From the Kujirage repository root, run the following commands.
 

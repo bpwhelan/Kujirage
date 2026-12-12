@@ -3278,7 +3278,12 @@ class UserPreferences extends ChangeNotifier {
 
   static final showSeekBarWhenSkipping = Preference(
     key: 'showSeekBarWhenSkipping',
-    defaultValue: true,
+    defaultValue: false,
+  );
+
+  static final useJellyfinDictionaries = Preference(
+    key: 'useJellyfinDictionaries',
+    defaultValue: false,
   );
 
   static final appleTvClickpadSeekMode = EnumPreference(

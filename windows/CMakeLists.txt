@@ -50,6 +50,7 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 # Shared libretro host and its desktop audio sink, linked into the runner.
 set(LIBRETRO_HOST_AUDIO ON CACHE BOOL "" FORCE)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../native/libretro_host" libretro_host)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../native/lookup" kujirage_lookup)
 
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
@@ -95,6 +96,8 @@ set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  COMPONENT Runtime)
+install(TARGETS kujirage_lookup RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"

@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'lookup/lookup_channel.dart';
-
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1061,7 +1059,6 @@ void main() async {
   DeviceHinge.init();
 
   runApp(const MoonfinApp());
-  startDesktopLookup();
 }
 
 /// Startup work that runs after the first frame. The internal order matters:

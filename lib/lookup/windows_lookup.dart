@@ -6,8 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'windows_mining.dart';
@@ -26,23 +24,12 @@ const _textKeys = {
 const _secret = FlutterSecureStorage();
 const _prefix = 'kujirage.lookup.';
 final windowsLookup = WindowsLookupChannel();
-void startWindowsLookup() => unawaited(windowsLookup.start());
 
 class WindowsLookupChannel extends MethodChannel {
   WindowsLookupChannel() : super('kujirage/lookup');
   late final Future<SharedPreferences> _ready = SharedPreferences.getInstance();
   late SharedPreferences _prefs;
   bool _mining = false;
-
-  Future<void> start() async {
-    try {
-      final support = await getApplicationSupportDirectory();
-      final indexes = Directory(p.join(support.path, 'kujirage-dictionaries'));
-      if (await indexes.exists()) await indexes.delete(recursive: true);
-    } on FileSystemException {
-      // An index may still be held by an older process. Retry on the next launch.
-    }
-  }
 
   String _text(String key) =>
       _prefs.getString('$_prefix$key') ??

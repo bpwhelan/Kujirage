@@ -21,6 +21,7 @@ import 'package:server_core/server_core.dart';
 import 'package:server_jellyfin/server_jellyfin.dart';
 
 import '../../../data/offline/connectivity_aware_media_server_client.dart';
+import '../../../lookup/local_dictionaries.dart';
 import '../../../lookup/subtitle_dictionary.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:volume_controller/volume_controller.dart';
@@ -3979,6 +3980,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   FetchDefinitions? _dictionaryFor(dynamic item) {
+    if (!_prefs.get(UserPreferences.useJellyfinDictionaries)) {
+      return localDictionaries.lookup;
+    }
     final serverId = _serverIdForQueueItem(item);
     final client = serverId == null
         ? GetIt.instance<MediaServerClient>()

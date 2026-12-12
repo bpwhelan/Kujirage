@@ -1,7 +1,13 @@
+import 'dart:async';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get_it/get_it.dart';
 
-import '../../widgets/playback/kujirage_lookup.dart';
+import '../../../lookup/local_dictionaries.dart';
+import '../../../lookup/lookup_channel.dart';
+import '../../../preference/user_preferences.dart';
 import '../../widgets/playback/kujirage_remote.dart';
 import '../../widgets/overlay_sheet.dart' show showFocusRestoringDialog;
 import '../../../util/focus/dpad_keys.dart';
@@ -16,12 +22,16 @@ class KujirageLookupSettings extends StatefulWidget {
 }
 
 class _LookupSettingsState extends State<KujirageLookupSettings> {
+  final _prefs = GetIt.instance<UserPreferences>();
   Map<String, dynamic> _settings = {};
 
   @override
   void initState() {
     super.initState();
     _reload();
+    if (!_prefs.get(UserPreferences.useJellyfinDictionaries)) {
+      unawaited(localDictionaries.open());
+    }
   }
 
   Future<void> _reload() async {
@@ -100,6 +110,79 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
     padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
     child: Text(name, style: Theme.of(context).textTheme.titleMedium),
   );
+
+  Future<void> _importDictionaryFile() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+      );
+      final path = result?.files.single.path;
+      if (path != null) await localDictionaries.importFile(path);
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message ?? 'Could not open the file picker'),
+        ),
+      );
+    }
+  }
+
+  List<Widget> _deviceDictionaries() {
+    final catalog = localDictionaries;
+    final available = !catalog.busy;
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Text(catalog.status),
+      ),
+      for (final (index, entry) in catalog.installed.indexed)
+        ListTile(
+          title: Text(entry.name),
+          leading: Checkbox(
+            value: catalog.enabled(entry.name),
+            onChanged: available ? (_) => catalog.toggle(entry.name) : null,
+          ),
+          trailing: PopupMenuButton<String>(
+            enabled: available,
+            onSelected: (action) => action == 'moveUp'
+                ? catalog.moveUp(entry.name)
+                : catalog.remove(entry.name),
+            itemBuilder: (_) => [
+              if (index > 0)
+                const PopupMenuItem(value: 'moveUp', child: Text('Move up')),
+              const PopupMenuItem(
+                value: 'remove',
+                child: Text('Remove dictionary'),
+              ),
+            ],
+          ),
+        ),
+      ListTile(
+        title: const Text('Import Yomitan ZIP'),
+        leading: const Icon(Icons.folder_open),
+        onTap: available ? _importDictionaryFile : null,
+      ),
+      ListTile(
+        title: const Text('Import from URL'),
+        leading: const Icon(Icons.link),
+        onTap: !available
+            ? null
+            : () async {
+                final url = await _prompt('Dictionary ZIP URL', '');
+                if (url != null && url.isNotEmpty) await catalog.download(url);
+              },
+      ),
+      for (final name in starterDictionaries.keys)
+        if (!catalog.installed.any((entry) => entry.source == name))
+          ListTile(
+            title: Text(name),
+            leading: const Icon(Icons.download),
+            onTap: available ? () => catalog.download(name) : null,
+          ),
+    ];
+  }
 
   Future<void> _bindButton(LookupRemote remote, LookupButton button) async {
     LogicalKeyboardKey? pressed;
@@ -187,11 +270,36 @@ class _LookupSettingsState extends State<KujirageLookupSettings> {
                 ],
               ),
             ],
-            const ListTile(
-              title: Text('Dictionaries'),
-              subtitle: Text(
-                'Manage Yomitan dictionaries on your Jellyfin server under Dashboard → Plugins → Kujirage Dictionaries.',
-              ),
+            _heading('Dictionaries'),
+            ListenableBuilder(
+              listenable: Listenable.merge([_prefs, localDictionaries]),
+              builder: (context, _) {
+                final useServer = _prefs.get(
+                  UserPreferences.useJellyfinDictionaries,
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Use Jellyfin dictionaries'),
+                      subtitle: Text(
+                        useServer
+                            ? 'Manage dictionaries in Jellyfin Dashboard → Plugins → Kujirage Dictionaries.'
+                            : 'Lookup uses dictionaries installed on this device.',
+                      ),
+                      value: useServer,
+                      onChanged: (value) async {
+                        if (!value) unawaited(localDictionaries.open());
+                        await _prefs.set(
+                          UserPreferences.useJellyfinDictionaries,
+                          value,
+                        );
+                      },
+                    ),
+                    if (!useServer) ..._deviceDictionaries(),
+                  ],
+                );
+              },
             ),
             _heading('Nagare'),
             _field('nagare', 'Nagare address', 'http://your-server:port'),

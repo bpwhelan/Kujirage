@@ -10,7 +10,3 @@ MethodChannel get lookupChannel =>
     PlatformDetection.isWindows ? desktop.windowsLookup : _android;
 bool get supportsSubtitleLookup =>
     PlatformDetection.isAndroid || PlatformDetection.isWindows;
-
-void startDesktopLookup() {
-  if (PlatformDetection.isWindows) desktop.startWindowsLookup();
-}

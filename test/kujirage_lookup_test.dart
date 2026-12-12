@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:jellyfin_preference/jellyfin_preference.dart';
+import 'package:moonfin/preference/user_preferences.dart';
 import 'package:moonfin/ui/screens/settings/kujirage_lookup_settings.dart';
 import 'package:moonfin/ui/widgets/playback/kujirage_lookup.dart';
 import 'package:moonfin/ui/widgets/playback/kujirage_remote.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('remote remapping swaps colliding popup bindings and keeps Open independent', () {
@@ -20,8 +24,17 @@ void main() {
   });
 
   testWidgets(
-    'duplicate Anki mining defaults to on and the switch saves changes',
+    'Jellyfin lookup is opt-in and the duplicate mining preference still saves',
     (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = PreferenceStore();
+      await store.init();
+      final prefs = UserPreferences(store);
+      GetIt.instance.registerSingleton(
+        prefs,
+        dispose: (prefs) => prefs.dispose(),
+      );
+      addTearDown(() => GetIt.instance.unregister<UserPreferences>());
       bool? allowDuplicate;
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -43,6 +56,20 @@ void main() {
       await tester.pumpWidget(
         const MaterialApp(home: KujirageLookupSettings()),
       );
+      final source = find.widgetWithText(
+        SwitchListTile,
+        'Use Jellyfin dictionaries',
+      );
+      expect(tester.widget<SwitchListTile>(source).value, isFalse);
+      expect(find.text('Import Yomitan ZIP'), findsOneWidget);
+      await tester.tap(source);
+      await tester.pumpAndSettle();
+      expect(prefs.get(UserPreferences.useJellyfinDictionaries), isTrue);
+      expect(find.text('Import Yomitan ZIP'), findsNothing);
+      await tester.tap(source);
+      await tester.pumpAndSettle();
+      expect(prefs.get(UserPreferences.useJellyfinDictionaries), isFalse);
+      expect(find.text('Import Yomitan ZIP'), findsOneWidget);
       final setting = find.widgetWithText(
         SwitchListTile,
         'Allow duplicate Anki notes',
