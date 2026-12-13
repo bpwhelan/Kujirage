@@ -487,7 +487,7 @@ List<_SettingsSearchEntry> _buildSettingsSearchIndex({
         onOpen: openKujirage,
         matchText:
             '${KujirageLookupSettings.title} $_kujirageSettingsDescription '
-            'dictionary subtitle lookup Yomitan Jitendex frequency mining deck',
+            'dictionary subtitle lookup Yomitan Jitendex frequency mining deck nagare',
       ),
     if (showAdmin)
       _SettingsSearchEntry(

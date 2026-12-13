@@ -1,15 +1,19 @@
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
+import 'package:moonfin_design/moonfin_design.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/services/app_update_service.dart';
 import '../../l10n/app_localizations.dart';
+import '../../util/focus/dpad_keys.dart';
 import '../../util/platform_detection.dart';
+import 'adaptive/adaptive_dialog.dart';
+import 'settings/preference_tiles.dart';
 import 'track_selector_dialog.dart';
 
 /// Checks for an update and shows the dialog or an appropriate snackbar.
@@ -48,23 +52,41 @@ Future<void> showAppUpdateDialog(
 ) async {
   final l10n = AppLocalizations.of(context);
 
+  final showDownload = !PlatformDetection.isTV || Platform.isAndroid;
+  var picked = false;
+  void pick(BuildContext dialogContext, String? value) {
+    if (picked) return;
+    picked = true;
+    Navigator.of(dialogContext).pop(value);
+  }
+
   final choice = await showStyledPlayerDialog<String>(
     context,
     title: l10n.updateAvailableTitle(update.version),
-    showCancel: true,
     builder: (ctx) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (!PlatformDetection.isTV || Platform.isAndroid)
+        if (showDownload)
           _UpdateOption(
             icon: Icons.download_rounded,
             label: l10n.download,
-            value: 'download',
+            autofocus: true,
+            onSelected: () => pick(ctx, 'download'),
           ),
         _UpdateOption(
           icon: Icons.article_outlined,
           label: l10n.readReleaseNotes,
-          value: 'notes',
+          autofocus: !showDownload,
+          onSelected: () => pick(ctx, 'notes'),
+        ),
+        const SizedBox(height: 4),
+        Container(height: 1, color: Colors.white.withValues(alpha: 0.08)),
+        const SizedBox(height: 4),
+        _UpdateOption(
+          icon: Icons.close_rounded,
+          label: l10n.cancel,
+          dimmed: true,
+          onSelected: () => pick(ctx, null),
         ),
       ],
     ),
@@ -200,7 +222,10 @@ class _UpdateDownloadState extends State<_UpdateDownload> {
         children: [
           if (_failed) ...[
             Text(l10n.updateDownloadFailed),
-            TextButton(
+            const SizedBox(height: 12),
+            adaptiveDialogAction(
+              autofocus: true,
+              focusRingColor: AppColorScheme.accent,
               onPressed: () => Navigator.of(context).pop(),
               child: Text(l10n.close),
             ),
@@ -214,33 +239,98 @@ class _UpdateDownloadState extends State<_UpdateDownload> {
   }
 }
 
-class _UpdateOption extends StatelessWidget {
+class _UpdateOption extends StatefulWidget {
   final IconData icon;
   final String label;
-  final String value;
+  final VoidCallback onSelected;
+  final bool autofocus;
+  final bool dimmed;
 
   const _UpdateOption({
     required this.icon,
     required this.label,
-    required this.value,
+    required this.onSelected,
+    this.autofocus = false,
+    this.dimmed = false,
   });
 
   @override
+  State<_UpdateOption> createState() => _UpdateOptionState();
+}
+
+class _UpdateOptionState extends State<_UpdateOption> {
+  final _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusNode.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => Navigator.of(context).pop(value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        child: Row(
-          children: [
-            Icon(icon, size: 22, color: Colors.white70),
-            const SizedBox(width: 16),
-            Text(
-              label,
-              style: const TextStyle(fontSize: 15, color: Colors.white),
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) {
+        if (!event.logicalKey.isSelectKey) return KeyEventResult.ignored;
+        if (event is KeyDownEvent) widget.onSelected();
+        return KeyEventResult.handled;
+      },
+      child: TvFocusHighlight(
+        quiet: true,
+        outerPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        builder: (context, focused) {
+          final invert = focused && settingsTileInvertsOnFocus;
+          final labelColor = invert
+              ? AppColors.black.withValues(alpha: 0.87)
+              : widget.dimmed
+              ? Colors.white.withValues(alpha: 0.65)
+              : Colors.white;
+          final iconColor = invert
+              ? AppColors.black.withValues(alpha: 0.65)
+              : widget.dimmed
+              ? Colors.white.withValues(alpha: 0.5)
+              : Colors.white70;
+          return InkWell(
+            focusNode: _focusNode,
+            autofocus: widget.autofocus,
+            focusColor: Colors.transparent,
+            borderRadius: AppRadius.circular(12),
+            onTap: widget.onSelected,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(widget.icon, size: 22, color: iconColor),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: focused
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                        color: labelColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

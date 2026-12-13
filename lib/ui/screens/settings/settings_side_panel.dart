@@ -183,7 +183,7 @@ bool get _showThemeEditorEntry =>
 bool get _showKujirageSettings => supportsSubtitleLookup;
 
 const _kujirageSettingsDescription =
-    'Japanese dictionaries, Nagare and AnkiConnect';
+    'Japanese dictionaries and AnkiConnect';
 
 /// Whether Integrations has anything to show: Seerr, which a signed-in server
 /// with the Moonfin plugin could offer, or the calendar and achievements,

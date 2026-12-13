@@ -121,6 +121,19 @@ class WindowsLookupChannel extends MethodChannel {
           await _secret.write(key: '${_prefix}ankiKey', value: value);
         } else {
           if (!_textKeys.contains(key)) throw ArgumentError.value(key);
+          if (key == 'anki') {
+            final old = Uri.tryParse(_text('anki'));
+            final next = Uri.tryParse(value);
+            final sameOrigin =
+                old != null &&
+                next != null &&
+                old.hasAuthority &&
+                next.hasAuthority &&
+                old.origin == next.origin;
+            if (!sameOrigin) {
+              await _prefs.remove('${_prefix}imported-sentence');
+            }
+          }
           await _prefs.setString('$_prefix$key', value);
         }
         return;

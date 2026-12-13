@@ -145,6 +145,16 @@ void main() {
         expect(note['fields']['Back'], contains('🍙食べた'));
         expect(note['options']['allowDuplicate'], false);
         expect(note['deckName'], 'Japanese');
+
+        // Clearing or switching the AnkiConnect address drops any stale Nagare sentence hint.
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('kujirage.lookup.imported-sentence', 'CustomSentence');
+        var current = await backend.invokeMapMethod<String, dynamic>('settings');
+        expect(current?['sentenceHint'], 'CustomSentence');
+
+        await backend.invokeMethod<void>('set', {'key': 'anki', 'value': ''});
+        current = await backend.invokeMapMethod<String, dynamic>('settings');
+        expect(current?['sentenceHint'], '');
       }, _LoopbackHttp());
     },
   );

@@ -8,6 +8,9 @@ import 'package:moonfin/preference/user_preferences.dart';
 import 'package:moonfin/ui/screens/settings/kujirage_lookup_settings.dart';
 import 'package:moonfin/ui/widgets/playback/kujirage_lookup.dart';
 import 'package:moonfin/ui/widgets/playback/kujirage_remote.dart';
+import 'package:moonfin/ui/widgets/settings/preference_tiles.dart';
+import 'package:moonfin/util/platform_detection.dart';
+import 'package:moonfin_design/moonfin_design.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -87,6 +90,148 @@ void main() {
       await tester.pumpAndSettle();
       expect(allowDuplicate, isTrue);
       expect(tester.widget<SwitchListTile>(setting).value, isTrue);
+    },
+  );
+
+  testWidgets(
+    'TV defaults to Jellyfin dictionaries, highlights focused Kujirage settings, and puts AnkiConnect before optional Nagare import',
+    (tester) async {
+      PlatformDetection.setTvMode(true);
+      addTearDown(() => PlatformDetection.setTvMode(false));
+
+      SharedPreferences.setMockInitialValues({});
+      final store = PreferenceStore();
+      await store.init();
+      final prefs = UserPreferences(store);
+      GetIt.instance.registerSingleton(
+        prefs,
+        dispose: (prefs) => prefs.dispose(),
+      );
+      addTearDown(() => GetIt.instance.unregister<UserPreferences>());
+
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(lookupChannel, (call) async {
+        switch (call.method) {
+          case 'settings':
+            return <String, dynamic>{'enabled': true, 'allowDuplicate': true};
+          case 'enable':
+          case 'set':
+          case 'setAllowDuplicate':
+            return null;
+          default:
+            throw MissingPluginException(call.method);
+        }
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(lookupChannel, null),
+      );
+
+      expect(prefs.get(UserPreferences.useJellyfinDictionaries), isTrue);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: SettingsListTypography(child: KujirageLookupSettings()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Color? highlightColorOf(String label) {
+        final highlight = find.ancestor(
+          of: find.text(label),
+          matching: find.byType(TvFocusHighlight),
+        );
+        expect(highlight, findsOneWidget);
+        final container = tester.widget<AnimatedContainer>(
+          find.descendant(
+            of: highlight,
+            matching: find.byType(AnimatedContainer),
+          ),
+        );
+        return (container.decoration as BoxDecoration?)?.color;
+      }
+
+      // On TV, server dictionaries are enabled by default and local tools are hidden.
+      final serverSwitch = find.widgetWithText(
+        SwitchListTile,
+        'Use Jellyfin dictionaries',
+      );
+      expect(tester.widget<SwitchListTile>(serverSwitch).value, isTrue);
+      expect(find.text('Import Yomitan ZIP'), findsNothing);
+
+      // Focus starts on the first tile and highlights visibly even under SettingsListTypography.
+      expect(
+        highlightColorOf('Japanese subtitle lookup'),
+        AppColorScheme.buttonFocused,
+      );
+      expect(
+        highlightColorOf('Remote buttons'),
+        isNot(AppColorScheme.buttonFocused),
+      );
+
+      // Moving down shifts the visible focus highlight to Remote buttons, and Select expands it.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(
+        highlightColorOf('Remote buttons'),
+        AppColorScheme.buttonFocused,
+      );
+      expect(
+        highlightColorOf('Japanese subtitle lookup'),
+        isNot(AppColorScheme.buttonFocused),
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(find.text('Open lookup'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(find.text('Open lookup'), findsNothing);
+
+      // Moving down highlights Use Jellyfin dictionaries and Select switches to local dictionaries.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(
+        highlightColorOf('Use Jellyfin dictionaries'),
+        AppColorScheme.buttonFocused,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(prefs.get(UserPreferences.useJellyfinDictionaries), isFalse);
+      expect(find.text('Import Yomitan ZIP'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('Import Yomitan ZIP'),
+          matching: find.byType(TvFocusHighlight),
+        ),
+        findsOneWidget,
+      );
+
+      // Switch back to server dicts so AnkiConnect and Nagare sections are easy to scroll through.
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(prefs.get(UserPreferences.useJellyfinDictionaries), isTrue);
+
+      await tester.scrollUntilVisible(find.text('AnkiConnect'), 200);
+      await tester.pumpAndSettle();
+      final ankiY = tester.getTopLeft(find.text('AnkiConnect')).dy;
+
+      await tester.scrollUntilVisible(
+        find.text('Nagare import (optional)'),
+        200,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nagare import (optional)'), findsOneWidget);
+      if (find.text('AnkiConnect').evaluate().isNotEmpty) {
+        expect(
+          tester.getTopLeft(find.text('Nagare import (optional)')).dy,
+          greaterThan(tester.getTopLeft(find.text('AnkiConnect')).dy),
+        );
+      } else {
+        // Scrolled past AnkiConnect to reach Nagare below it.
+        expect(ankiY, greaterThanOrEqualTo(0));
+      }
     },
   );
 

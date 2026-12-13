@@ -13,7 +13,7 @@
 
 The same repository supports Jellyfin 10.11.x and 12.x on x64 Windows and Linux, including Linux containers with glibc 2.38 or newer. Jellyfin selects the compatible package.
 
-On first startup the plugin downloads and indexes Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. The indexes live under Jellyfin’s data directory in `kujirage-dictionaries`. To use them, turn on **Use Jellyfin dictionaries** under **Settings → Kujirage** on each client. In this mode, the app uses the Jellyfin login and connection for the current video.
+On first startup the plugin downloads and indexes Jitendex, Bee’s Ultimate Grammar Dictionary and Jiten frequency ranks. The indexes live under Jellyfin’s data directory in `kujirage-dictionaries`. Android TV uses Jellyfin dictionaries by default; on phones, tablets and Windows, turn on **Use Jellyfin dictionaries** under **Settings → Kujirage**. In this mode, the app uses the Jellyfin login and connection for the current video.
 
 ## Change dictionaries
 

@@ -3281,10 +3281,20 @@ class UserPreferences extends ChangeNotifier {
     defaultValue: false,
   );
 
-  static final useJellyfinDictionaries = Preference(
+  static const _useJellyfinDictionariesOnTv = Preference(
+    key: 'useJellyfinDictionaries',
+    defaultValue: true,
+  );
+
+  static const _useJellyfinDictionariesOnDevice = Preference(
     key: 'useJellyfinDictionaries',
     defaultValue: false,
   );
+
+  static Preference<bool> get useJellyfinDictionaries =>
+      PlatformDetection.isTV
+      ? _useJellyfinDictionariesOnTv
+      : _useJellyfinDictionariesOnDevice;
 
   static final appleTvClickpadSeekMode = EnumPreference(
     key: 'appleTvClickpadSeekMode',

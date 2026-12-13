@@ -18,7 +18,23 @@ internal class LookupConfig(
     fun set(
         key: String,
         value: String,
-    ) = prefs.edit { putString(key, value.trim()) }
+    ) = prefs.edit {
+        val trimmed = value.trim()
+        if (key == "anki") {
+            val oldAddress = get("anki").toHttpUrlOrNull()
+            val newAddress = trimmed.toHttpUrlOrNull()
+            val sameOrigin =
+                oldAddress != null &&
+                    newAddress != null &&
+                    oldAddress.host == newAddress.host &&
+                    oldAddress.port == newAddress.port &&
+                    oldAddress.scheme == newAddress.scheme
+            if (!sameOrigin) {
+                remove("imported-sentence")
+            }
+        }
+        putString(key, trimmed)
+    }
 
     var enabled: Boolean
         get() = prefs.getBoolean("enabled", true)
