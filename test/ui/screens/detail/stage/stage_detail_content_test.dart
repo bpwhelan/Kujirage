@@ -18,7 +18,7 @@ import 'package:moonfin/l10n/app_localizations.dart';
 import 'package:moonfin/preference/seerr_preferences.dart';
 import 'package:moonfin/preference/user_preferences.dart';
 import 'package:moonfin/auth/repositories/session_repository.dart';
-import 'package:moonfin/ui/screens/detail/detail_layout_metrics.dart';
+import 'package:moonfin/ui/screens/detail/item_detail_screen.dart';
 import 'package:moonfin/ui/screens/detail/stage/stage_detail_content.dart';
 import 'package:moonfin/ui/screens/detail/stage/stage_track_chips.dart';
 import 'package:moonfin/ui/theme/app_theme.dart';
@@ -257,6 +257,47 @@ void main() {
     expect(find.text('Movie title'), findsOneWidget);
   });
 
+  testWidgets('a button limit stops at five on a phone but not beside the '
+      'poster on a desktop', (tester) async {
+    addTearDown(
+      () => PlatformDetection.setInterfaceLayout(InterfaceLayout.automatic),
+    );
+    await prefs.set(UserPreferences.detailButtonsMaxVisible, 9);
+    int? count() => tester
+        .widget<DetailActionButtons>(find.byType(DetailActionButtons))
+        .maxVisibleButtonsOverride;
+
+    PlatformDetection.setInterfaceLayout(InterfaceLayout.phone);
+    await pumpContent(tester, viewModel('Movie'), size: const Size(390, 844));
+    expect(count(), 5);
+
+    PlatformDetection.setInterfaceLayout(InterfaceLayout.desktop);
+    await pumpContent(tester, viewModel('Movie'));
+    expect(count(), 10);
+  });
+
+  testWidgets('All still fits only Play, three circles and More', (
+    tester,
+  ) async {
+    await prefs.set(UserPreferences.detailButtonsMaxVisible, -1);
+    await pumpContent(tester, viewModel('Movie', data: movieWithTracks()));
+
+    expect(
+      tester
+          .widget<DetailActionButtons>(find.byType(DetailActionButtons))
+          .maxVisibleButtonsOverride,
+      5,
+    );
+    expect(find.byIcon(Icons.more_horiz), findsOneWidget);
+    // All's own row scrolls sideways instead of folding into More.
+    expect(
+      find.byWidgetPredicate(
+        (w) => '${w.runtimeType}' == '_HorizontalActionRow',
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('a download in progress shows its status once', (tester) async {
     final seerr = _SeerrViewModel();
     when(() => seerr.state).thenReturn(
@@ -347,12 +388,6 @@ void main() {
 
     expect(find.text('A useful detail overview'), findsOneWidget);
     expect(find.text('Read More'), findsNothing);
-  });
-
-  test('a playlist is left to Modern', () {
-    expect(detailPageDraws('Playlist'), isFalse);
-    expect(detailPageDraws('Movie'), isTrue);
-    expect(detailPageDraws('BoxSet'), isTrue);
   });
 
   testWidgets('a collection gets a row of its movies and one of its shows', (

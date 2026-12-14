@@ -9,6 +9,13 @@ class PlexItemsApi implements ItemsApi {
   final bool Function() _mayDeleteMedia;
   String? _machineId;
 
+  /// Every folder listed so far, since Plex can't look one up by its id.
+  final _folders = <String, Map<String, dynamic>>{};
+
+  /// The last folder read, so its later pages don't read the whole folder
+  /// again.
+  (String, List<Map<String, dynamic>>)? _lastFolder;
+
   PlexItemsApi(this._dio, {bool Function()? mayDeleteMedia})
     : _mayDeleteMedia = mayDeleteMedia ?? (() => false);
 
@@ -147,6 +154,12 @@ class PlexItemsApi implements ItemsApi {
         (genreIds ?? const []).any((id) => _genreKey(id) == null) ||
         (filters ?? const []).any((f) => !_filters.containsKey(f));
     if (unsupported) return plexItemsResult([]);
+    if (parentId == plexPlaylistsViewId &&
+        includeItemTypes != null &&
+        includeItemTypes.isNotEmpty &&
+        !includeItemTypes.contains('Playlist')) {
+      return plexItemsResult([]);
+    }
 
     if (ids != null && ids.isNotEmpty) {
       final container = await plexContainer(
@@ -177,6 +190,37 @@ class PlexItemsApi implements ItemsApi {
     // An artist's albums are its children and its tracks are its leaves.
     final parent = artistIds?.singleOrNull ?? parentId;
 
+    // A library browsed one level at a time goes through its folders on disk.
+    final (folderSection, folderKey) =
+        plexFolderOf(parent) ??
+        (recursive == false ? (_sectionKey(parent), null) : (null, null));
+    if (folderSection != null) {
+      // Plex's folder list takes no filters, so a filtered one answers with
+      // nothing too.
+      final filtered =
+          [
+            filters,
+            genres,
+            genreIds,
+            studios,
+            tags,
+            years,
+            officialRatings,
+            audioLanguages,
+            subtitleLanguages,
+          ].any((list) => list != null && list.isNotEmpty) ||
+          [isFavorite, isHd, is4K].any((value) => value != null);
+      if (filtered) return plexItemsResult([]);
+      return _folderItems(
+        folderSection,
+        folderKey,
+        includeItemTypes: includeItemTypes,
+        excludeItemTypes: excludeItemTypes,
+        startIndex: startIndex,
+        limit: limit,
+      );
+    }
+
     // A search across every library goes through Plex's hub search, which
     // also lists titles it matched through their cast, artist or genre. Those
     // carry a reason and are left out, so only titles that match the query
@@ -205,7 +249,8 @@ class PlexItemsApi implements ItemsApi {
     final sectionKey = _sectionKey(parent);
     final String path;
     // Playlists sit outside the libraries, filed by where their items live.
-    if (includeItemTypes?.singleOrNull == 'Playlist') {
+    if (parent == plexPlaylistsViewId ||
+        includeItemTypes?.singleOrNull == 'Playlist') {
       path = '/playlists';
     } else if (parent == null) {
       if (types.isEmpty) return plexItemsResult([]);
@@ -283,6 +328,61 @@ class PlexItemsApi implements ItemsApi {
       total: minPremiereDate == null ? container['totalSize'] as int? : null,
       startIndex: startIndex ?? 0,
     );
+  }
+
+  /// One level of a library's folders. Plex lists the subfolders ahead of the
+  /// files and keeps its own order whatever sort is asked for.
+  Future<Map<String, dynamic>> _folderItems(
+    String section,
+    String? key, {
+    List<String>? includeItemTypes,
+    List<String>? excludeItemTypes,
+    int? startIndex,
+    int? limit,
+  }) async {
+    final parentId = key == null
+        ? '$plexSectionPrefix$section'
+        : '$plexFolderPrefix$section-$key';
+    final start = startIndex ?? 0;
+    final entries = switch (_lastFolder) {
+      (final id, final read) when start > 0 && id == parentId => read,
+      _ => await _readFolder(section, key, parentId),
+    };
+    _lastFolder = (parentId, entries);
+    final items = [
+      for (final item in _ofTypes(entries, includeItemTypes))
+        if (!(excludeItemTypes?.contains(item['Type']) ?? false)) item,
+    ];
+    return plexItemsResult(
+      items.skip(start).take(limit ?? items.length).toList(),
+      total: items.length,
+      startIndex: start,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> _readFolder(
+    String section,
+    String? key,
+    String parentId,
+  ) async {
+    final container = await plexContainer(
+      _dio,
+      '/library/sections/$section/folder',
+      {'parent': ?key},
+    );
+    final entries = <Map<String, dynamic>>[];
+    for (final m in container['Metadata'] as List? ?? const []) {
+      if (m is! Map<String, dynamic>) continue;
+      final child = Uri.tryParse('${m['key']}')?.queryParameters['parent'];
+      if (m['ratingKey'] != null) {
+        entries.add(plexItemToJellyfin(m));
+      } else if (child != null) {
+        final id = '$plexFolderPrefix$section-$child';
+        final name = m['title'] as String? ?? '';
+        entries.add(_folders[id] = plexFolderToJellyfin(id, name, parentId));
+      }
+    }
+    return entries;
   }
 
   static bool _premieredSince(Map<String, dynamic> item, DateTime floor) {
@@ -381,6 +481,7 @@ class PlexItemsApi implements ItemsApi {
     String? mediaSourceId,
     String? fields,
   }) async {
+    if (itemId == plexPlaylistsViewId) return plexPlaylistsView();
     final sectionKey = _sectionKey(itemId);
     if (sectionKey != null) {
       final sections = await plexContainer(_dio, '/library/sections');
@@ -391,6 +492,11 @@ class PlexItemsApi implements ItemsApi {
         }
       }
       throw StateError('No Plex library $sectionKey');
+    }
+    // A folder not listed yet only knows its library.
+    if (plexFolderOf(itemId) case (final section, _)) {
+      return _folders[itemId] ??
+          plexFolderToJellyfin(itemId, '', '$plexSectionPrefix$section');
     }
     if (_personKey(itemId) case final key?) {
       final people = await plexContainer(_dio, '/library/people/$key');
@@ -920,6 +1026,7 @@ class PlexItemsApi implements ItemsApi {
     String itemId, {
     required String language,
     bool? isPerfectMatch,
+    String? mediaSourceId,
   }) async {
     final container = await plexContainer(
       _dio,

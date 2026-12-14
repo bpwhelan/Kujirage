@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "Політика конфіденційності",
     "settingsPrivacyPolicySubtitle": "Як Moonfin обробляє ваші дані",
     "settingsCheckForUpdates": "Перевірте наявність оновлень",
-    "settingsCheckForUpdatesSubtitle": "Перевірте останню версію Kujirage",
+    "settingsCheckForUpdatesSubtitle": "Перевірте останню версію Moonfin",
     "settingsPoweredByFlutter": "Технологія Flutter",
     "settingsLicenseNoticesCount": "{count, plural, one {# ліцензійне повідомлення} few {# ліцензійні повідомлення} many {# ліцензійних повідомлень} other {# ліцензійного повідомлення}}",
     "@settingsLicenseNoticesCount": {
@@ -9448,5 +9448,93 @@
     "sharedKeep": "Тримайте",
     "@sharedKeep": {
         "description": "Button: do not cancel or delete the shared recording"
+    },
+    "mediaBarSortDateAddedNewest": "Дата додавання (спочатку нові)",
+    "@mediaBarSortDateAddedNewest": {
+        "description": "Media bar sort order option: newest added to library first"
+    },
+    "mediaBarSortDateAddedOldest": "Дата додавання (спочатку старі)",
+    "@mediaBarSortDateAddedOldest": {
+        "description": "Media bar sort order option: oldest added to library first"
+    },
+    "originalTitleModeOff": "Вимкнено",
+    "@originalTitleModeOff": {
+        "description": "Option label to show only the localized title"
+    },
+    "goToAlbum": "Перейдіть до альбому",
+    "@goToAlbum": {
+        "description": "Now Playing menu entry that opens the album of the playing track"
+    },
+    "goToArtist": "Перейдіть до Виконавця",
+    "@goToArtist": {
+        "description": "Now Playing menu entry that opens the artist of the playing track"
+    },
+    "downloadQualityMedium": "Середній",
+    "@downloadQualityMedium": {
+        "description": "Download quality preset between High and Low, shown before its bitrate, like Medium • 2 Mbps"
+    },
+    "downloadQualityMobile": "Мобільний",
+    "@downloadQualityMobile": {
+        "description": "Download quality preset with the smallest converted file, for phones, shown before its bitrate, like Mobile • 500 kbps"
+    },
+    "themePreviewKeep": "Тримайте",
+    "@themePreviewKeep": {
+        "description": "Button in the theme preview bar that picks the theme being previewed"
+    },
+    "readerThemeOriginal": "Оригінал",
+    "@readerThemeOriginal": {
+        "description": "Book reader page color that follows the app light or dark theme"
+    },
+    "readerFontMono": "Моно",
+    "@readerFontMono": {
+        "description": "Book reader font choice for a monospaced typeface"
+    },
+    "readerFontBook": "Книга",
+    "@readerFontBook": {
+        "description": "Book reader font choice that keeps the book's own fonts, line spacing and alignment"
+    },
+    "homeRowOptions": "Параметри",
+    "@homeRowOptions": {
+        "description": "Heading on one row's settings page above its Details and Image Type settings"
+    },
+    "appIconClassic": "Класичний",
+    "@appIconClassic": {
+        "description": "Name of the default app icon, the logo on black"
+    },
+    "notificationsTitle": "Сповіщення",
+    "@notificationsTitle": {
+        "description": "Title of the notification settings screen and of the entries that open it"
+    },
+    "notificationsLibrarySection": "Медіатека",
+    "@notificationsLibrarySection": {
+        "description": "Section header for new media and recording notifications"
+    },
+    "notificationsRecordings": "Записи",
+    "@notificationsRecordings": {
+        "description": "Title of the toggle for Live TV recording notifications"
+    },
+    "notificationsOtherSection": "інше",
+    "@notificationsOtherSection": {
+        "description": "Section header for watch party alerts and other notifications"
+    },
+    "notificationChannelGeneral": "Загальні",
+    "@notificationChannelGeneral": {
+        "description": "Android notification channel for test and other server notifications"
+    },
+    "notificationChannelIssues": "Проблеми",
+    "@notificationChannelIssues": {
+        "description": "Android notification channel for media issue reports"
+    },
+    "notificationChannelRecordings": "Записи",
+    "@notificationChannelRecordings": {
+        "description": "Android notification channel for Live TV recordings"
+    },
+    "avatarPickerPeople": "люди",
+    "@avatarPickerPeople": {
+        "description": "Tab in the avatar picker that shows the avatars of drawn people"
+    },
+    "avatarPickerNow": "Зараз",
+    "@avatarPickerNow": {
+        "description": "Caption under the current profile picture in the avatar picker, beside the new one"
     }
 }

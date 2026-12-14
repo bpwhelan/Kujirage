@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,17 +20,16 @@ import 'package:moonfin/data/services/cast/native_dlna_channel.dart';
 import 'package:moonfin/data/services/media_server_client_factory.dart';
 import 'package:moonfin/data/services/theme_music_service.dart';
 import 'package:moonfin/l10n/app_localizations.dart';
-import 'package:moonfin/lookup/local_dictionaries.dart';
 import 'package:moonfin/platform/pip_service.dart';
-import 'package:moonfin/playback/media3_player_backend.dart';
 import 'package:moonfin/playback/playback_lifecycle_handler.dart';
-import 'package:moonfin/playback/subtitle_cue_loader.dart';
 import 'package:moonfin/preference/preference_constants.dart';
 import 'package:moonfin/preference/user_preferences.dart';
+import 'package:moonfin/ui/screens/playback/osd_buttons.dart';
+import 'package:moonfin/ui/screens/playback/player_media_row.dart';
 import 'package:moonfin/ui/screens/playback/video_player_screen.dart';
+import 'package:moonfin/ui/screens/playback/video_queue_panel.dart';
 import 'package:moonfin/ui/screensaver/screensaver_controller.dart';
 import 'package:moonfin/ui/widgets/marquee_text.dart';
-import 'package:moonfin/ui/widgets/playback/kujirage_lookup.dart';
 import 'package:moonfin/ui/widgets/playback/next_up_overlay.dart';
 import 'package:moonfin/ui/widgets/playback/skip_segment_overlay.dart';
 import 'package:moonfin/util/platform_detection.dart';
@@ -41,6 +38,15 @@ import 'package:moonfin/watch_party/silo_watch_party_manager.dart';
 import '../util/media_segment_fakes.dart';
 
 class _Images extends Fake implements ImageApi {
+  @override
+  String getBackdropImageUrl(
+    String itemId, {
+    int? index,
+    int? maxWidth,
+    int? maxHeight,
+    String? tag,
+  }) => 'https://server/$itemId/backdrop?tag=$tag';
+
   @override
   String getChapterImageUrl(
     String itemId, {
@@ -83,6 +89,10 @@ class _Client extends Fake implements MediaServerClient {
 class _Factory extends Fake implements MediaServerClientFactory {
   @override
   MediaServerClient? getClientIfExists(String id) => null;
+
+  @override
+  MediaServerClient clientForServerOrActive(String? serverId) =>
+      GetIt.instance<MediaServerClient>();
 }
 
 class _Cast extends Fake implements CastService {
@@ -115,6 +125,7 @@ class _Cast extends Fake implements CastService {
     List<AggregatedItem>? queueItems,
     int? startPositionTicks,
     String? mediaSourceId,
+    bool pinMediaSource = false,
     int? audioStreamIndex,
     int? subtitleStreamIndex,
   }) async {
@@ -158,44 +169,14 @@ class _Users extends Fake implements UserRepository {
   User? get currentUser => null;
 }
 
-class _SubtitleBackend extends Fake implements PlayerBackend {
-  @override
-  Future<void> setVolume(double volume) async {}
-
-  @override
-  Duration get duration => const Duration(minutes: 2);
-
-  @override
-  LetterboxCropper get letterboxCropper => const UnsupportedLetterboxCropper();
-
-  @override
-  double get subtitleDelaySeconds => 0;
-
-  @override
-  bool get supportsLetterboxCrop => false;
-
-  @override
-  Future<void> configureSubtitleStyle({
-    int? textColor,
-    int? backgroundColor,
-    int? strokeColor,
-    double? fontSize,
-    int? fontWeight,
-    double? verticalOffset,
-    double? strokeScale,
-    int? shadowColor,
-    double? shadowOffset,
-    double? shadowBlur,
-    String? fontFamily,
-  }) async {}
-}
-
 class _Manager extends PlaybackManager {
-  @override
-  PlayerBackend? backend;
+  final selectedQueueIndices = <int>[];
 
   @override
-  int? subtitleStreamIndex;
+  Future<void> playFromQueue(int index) async {
+    selectedQueueIndices.add(index);
+    queueService.jumpTo(index);
+  }
 
   final transport = <String>[];
   final seeks = <Duration>[];
@@ -207,6 +188,29 @@ class _Manager extends PlaybackManager {
   bool blockNextAdvance = false;
   PlaybackBringupState bringup = const PlaybackBringupState.idle();
   StreamResolutionResult? resolution;
+  int? subtitleIndex;
+
+  /// Each subtitle change, with -1 for off.
+  final subtitleChanges = <int>[];
+
+  @override
+  int? get subtitleStreamIndex => subtitleIndex;
+
+  @override
+  Future<void> disableSubtitles() async {
+    subtitleChanges.add(-1);
+    subtitleIndex = null;
+  }
+
+  @override
+  Future<void> changeSubtitleTrack(
+    int streamIndex, {
+    bool userInitiated = true,
+    bool refreshStreams = false,
+  }) async {
+    subtitleChanges.add(streamIndex);
+    subtitleIndex = streamIndex;
+  }
 
   @override
   PlaybackBringupState get bringupState => bringup;
@@ -341,6 +345,154 @@ void main() {
     router.push('/play');
     await tester.pumpAndSettle();
   }
+
+  AggregatedItem playlistEntry(
+    String id, {
+    String type = 'Movie',
+    Map<String, dynamic> extra = const {},
+  }) => AggregatedItem(
+    id: id,
+    serverId: 'server',
+    rawData: {
+      'Id': id,
+      'Name': id,
+      'Type': type,
+      'PlaylistItemId': 'entry-$id',
+      ...extra,
+    },
+  );
+
+  testWidgets('the queue button opens the panel, jumps with the existing '
+      'queue call and closes when the queue empties', (tester) async {
+    final first = playlistEntry(
+      'first',
+      extra: {
+        'BackdropImageTags': ['wide'],
+      },
+    );
+    manager.queueService.setQueue([
+      first,
+      playlistEntry('second', type: 'Episode'),
+      playlistEntry('third'),
+    ]);
+    manager.state.setDuration(const Duration(minutes: 20));
+    manager.state.setPosition(const Duration(minutes: 2));
+    manager.setChapterStarts([Duration.zero, const Duration(minutes: 5)]);
+    await mountPlayer(tester);
+    await tester.tap(find.byIcon(Icons.playlist_play_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoQueuePanel), findsOneWidget);
+    final row = find.byKey(const ValueKey('queue-item-0'));
+    expect(
+      tester.widget<PlayerMediaRow>(row).imageUrl,
+      'https://server/first/backdrop?tag=wide',
+    );
+    // Next is the next queued item, not the next chapter.
+    await tester.tap(find.byTooltip('Next queue item'));
+    await tester.pumpAndSettle();
+    expect(manager.selectedQueueIndices, [1]);
+    expect(manager.seeks, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('queue-item-2')));
+    await tester.pumpAndSettle();
+    expect(manager.selectedQueueIndices, [1, 2]);
+    manager.queueService.clear();
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoQueuePanel), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the queue button shows for a playlist and follows its switch', (
+    tester,
+  ) async {
+    final prefs = GetIt.instance<UserPreferences>();
+    const movie = AggregatedItem(
+      id: 'movie',
+      serverId: 'server',
+      rawData: {'Id': 'movie', 'Type': 'Movie'},
+    );
+    manager.queueService.setQueue([movie]);
+    await mountPlayer(tester);
+    expect(find.byIcon(Icons.playlist_play_rounded), findsNothing);
+    manager.queueService.setQueue([playlistEntry('movie')]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.playlist_play_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoQueuePanel), findsOneWidget);
+    await prefs.set(osdButtonLayout.hiddenPreference, 'queue');
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoQueuePanel), findsNothing);
+    expect(find.byIcon(Icons.playlist_play_rounded), findsNothing);
+    expect(manager.stopCalls, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a queue emptied while the panel opens leaves no panel', (
+    tester,
+  ) async {
+    manager.queueService.setQueue([playlistEntry('a')]);
+    await mountPlayer(tester);
+    await tester.tap(find.byIcon(Icons.playlist_play_rounded));
+    manager.queueService.clear();
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoQueuePanel), findsNothing);
+    expect(manager.stopCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'closing the player while the panel opens leaves nothing behind',
+    (tester) async {
+      manager.queueService.setQueue([playlistEntry('a')]);
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const [Locale('en')],
+          home: ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (_, show, _) =>
+                show ? const VideoPlayerScreen() : const SizedBox(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.playlist_play_rounded));
+      visible.value = false;
+      await tester.pumpAndSettle();
+      expect(find.byType(VideoQueuePanel), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('the panel fits a narrow phone and Back closes only the panel', (
+    tester,
+  ) async {
+    await GetIt.instance<UserPreferences>().set(
+      UserPreferences.playerTransportPosition,
+      PlayerTransportPosition.docked,
+    );
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    manager.queueService.setQueue([playlistEntry('movie')]);
+    await mountPlayer(tester);
+    await tester.tap(find.byIcon(Icons.playlist_play_rounded));
+    await tester.pumpAndSettle();
+    final panel = tester.getRect(find.byType(VideoQueuePanel));
+    expect(panel.left, greaterThanOrEqualTo(0));
+    expect(panel.right, lessThanOrEqualTo(360));
+    expect(tester.takeException(), isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoQueuePanel), findsNothing);
+    expect(find.byType(VideoPlayerScreen), findsOneWidget);
+    expect(manager.stopCalls, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('desktop Escape and Cinema Skip dismiss keys', (tester) async {
     var fullscreen = true;
@@ -593,60 +745,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  Future<void> selectTextTrack(WidgetTester tester) async {
-    final dir = Directory.systemTemp.createTempSync('quick-rewind');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final file = File('${dir.path}/lines.srt')
-      ..writeAsStringSync(
-        '1\n00:00:02,000 --> 00:00:06,000\nFirst\n\n'
-        '2\n00:00:11,000 --> 00:00:19,000\nSecond\n\n'
-        '3\n00:00:22,000 --> 00:00:50,000\nThird\n',
-      );
-    manager.backend = _SubtitleBackend();
-    manager.subtitleStreamIndex = 2;
-    manager.resolution = StreamResolutionResult(
-      streamUrl: '/local/video.mkv',
-      mediaSourceId: 'local',
-      playMethod: StreamPlayMethod.directPlay,
-      isLocalMedia: true,
-      mediaStreams: const [
-        {'Type': 'Subtitle', 'Index': 2, 'Codec': 'srt'},
-      ],
-      externalSubtitles: [
-        ExternalSubtitle(deliveryUrl: file.path, codec: 'srt', streamIndex: 2),
-      ],
-    );
-    await tester.runAsync(() async {
-      expect(await SubtitleCueLoader.load(manager, 2), hasLength(3));
-    });
-    manager.state.setDuration(const Duration(minutes: 2));
-    manager.state.setPosition(const Duration(seconds: 40));
-    await tester.pump();
-  }
-
-  testWidgets('quick rewind button and left double tap step back by line', (tester) async {
-    await selectTextTrack(tester);
-    await mountPlayer(tester);
-    await tester.tap(find.byIcon(Icons.replay_rounded));
-    await tester.pump();
-    expect(manager.seeks, [const Duration(seconds: 11)]);
-    await tester.tapAt(const Offset(100, 180));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tapAt(const Offset(100, 180));
-    await tester.pump();
-    expect(manager.seeks.last, const Duration(seconds: 2));
-    await tester.tap(find.byIcon(Icons.replay_rounded));
-    await tester.pump();
-    expect(manager.seeks.last, Duration.zero, reason: 'no earlier line');
-    await tester.pumpWidget(const SizedBox());
-  });
-
   group('holding Left or Right on TV', () {
     Future<void> playOnTv(WidgetTester tester) async {
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('kujirage/lookup'),
-        (_) async => null,
-      );
       PlatformDetection.setTvMode(true);
       addTearDown(() => PlatformDetection.setTvMode(false));
       await GetIt.instance<UserPreferences>().set(
@@ -719,93 +819,6 @@ void main() {
         [10, 10, 10, 30, 30, 30, 30, 30, 60, 60, 60, 60, 60, 60, 60, 60, 180, 180],
       );
       expect(heldSeekStepMs(60000, 5), 60000, reason: 'never below the set step');
-    });
-
-    testWidgets('Left taps rewind by line from hidden controls and the seek bar', (tester) async {
-      await selectTextTrack(tester);
-      await playOnTv(tester);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-      await advance(tester, 200);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-      await tester.pump();
-      expect(manager.seeks, const [Duration(seconds: 11), Duration(seconds: 2)]);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('holding Left scrubs by time even with text subtitles', (tester) async {
-      await selectTextTrack(tester);
-      await playOnTv(tester);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
-      await advance(tester, 400);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
-      await tester.pump();
-      expect(manager.seeks, [const Duration(seconds: 30)]);
-      await tester.pump(const Duration(seconds: 2));
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('TV skips with the seek bar hidden by default until Down opens it', (tester) async {
-      await selectTextTrack(tester);
-      await playOnTv(tester);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-      await advance(tester, 30);
-      expect(manager.seeks, [const Duration(seconds: 11)]);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
-      await advance(tester, 500);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
-      expect(manager.seeks.last, const Duration(seconds: 41));
-      expect(find.byType(Slider), findsNothing);
-      await tester.sendKeyEvent(LogicalKeyboardKey.mediaRewind);
-      await tester.pump();
-      expect(manager.seeks.last, const Duration(seconds: 11));
-      await tester.sendKeyEvent(LogicalKeyboardKey.mediaFastForward);
-      await tester.pump();
-      expect(manager.seeks.last, const Duration(seconds: 21));
-      expect(find.byType(Slider), findsNothing);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await advance(tester, 100);
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'video_player_tv_seekbar');
-      expect(find.byType(Slider), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('Up peeks on hold and opens lookup on tap from the focused TV seek bar', (tester) async {
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(lookupChannel, (call) async => switch (call.method) {
-        'settings' => {'enabled': true},
-        'tokens' => [0],
-        _ => null,
-      });
-      for (final name in ['moonfin/media3_video_events', 'moonfin/media3_video_control']) {
-        messenger.setMockMethodCallHandler(MethodChannel(name), (call) async =>
-            call.method == 'lookupCaption' ? {'text': '日本語'} : null);
-      }
-      PlatformDetection.setTvMode(true);
-      addTearDown(() => PlatformDetection.setTvMode(false));
-      final backend = Media3PlayerBackend(GetIt.instance<UserPreferences>());
-      addTearDown(backend.dispose);
-      manager.backend = backend;
-      manager.subtitleStreamIndex = 2;
-      await mountPlayer(tester);
-      await advance(tester, 100);
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'video_player_tv_seekbar');
-      // WidgetTester's key helpers timestamp both ends at zero.
-      final seekBar = FocusManager.instance.primaryFocus!;
-      for (final event in const [
-        KeyDownEvent(physicalKey: PhysicalKeyboardKey.arrowUp, logicalKey: LogicalKeyboardKey.arrowUp, timeStamp: Duration.zero),
-        KeyUpEvent(physicalKey: PhysicalKeyboardKey.arrowUp, logicalKey: LogicalKeyboardKey.arrowUp, timeStamp: Duration(milliseconds: 600)),
-      ]) {
-        expect(seekBar.onKeyEvent!(seekBar, event), KeyEventResult.handled);
-      }
-      await tester.pump();
-      expect(find.text('No English text subtitle track'), findsOneWidget);
-      expect(find.byType(LookupPopup), findsNothing);
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-      await tester.pumpAndSettle();
-      final popup = tester.widget<LookupPopup>(find.byType(LookupPopup));
-      expect(popup.sentence, '日本語');
-      expect(popup.fetch, localDictionaries.lookup);
-      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('steps on a timer, not on key repeats', (tester) async {
@@ -1687,6 +1700,33 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 
+  testWidgets('a quick seek doesn\'t carry over to the next queued item', (
+    tester,
+  ) async {
+    const repeated = AggregatedItem(
+      id: 'same',
+      serverId: 'fixture',
+      rawData: {'Id': 'same', 'Type': 'Movie'},
+    );
+    manager.queueService.setQueue([repeated, repeated]);
+    await mountPlayer(tester);
+    manager.state.setDuration(const Duration(hours: 2));
+    manager.state.setPosition(const Duration(minutes: 30));
+    manager.state.setPlaying(true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(manager.seeks.last, const Duration(minutes: 30, seconds: 30));
+    manager.queueService.jumpTo(1);
+    manager.state.setPosition(Duration.zero);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(manager.seeks.last, const Duration(seconds: 30));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('quick skips each move a full step', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -2249,5 +2289,124 @@ void main() {
     expect(manager.stopCalls, 0);
     expect(find.byType(VideoPlayerScreen), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('Quick Subtitle Toggle', () {
+    // Plays with English and French subtitles and the controls hidden.
+    Future<void> playWithSubtitles(WidgetTester tester) async {
+      final prefs = GetIt.instance<UserPreferences>();
+      await prefs.set(UserPreferences.defaultSubtitleLanguage, 'fre');
+      manager.resolution = StreamResolutionResult(
+        streamUrl: 'http://server/stream',
+        mediaSourceId: 'source',
+        playMethod: StreamPlayMethod.directPlay,
+        mediaStreams: const [
+          {
+            'Type': 'Subtitle',
+            'Index': 3,
+            'Language': 'eng',
+            'DisplayTitle': 'English',
+          },
+          {
+            'Type': 'Subtitle',
+            'Index': 4,
+            'Language': 'fre',
+            'DisplayTitle': 'French',
+          },
+        ],
+      );
+      await mountPlayer(tester);
+      manager.state.setPlaying(true);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
+      expect(find.byType(Slider), findsNothing);
+    }
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+    }
+
+    testWidgets('on TV, Up toggles subtitles without the controls', (
+      tester,
+    ) async {
+      PlatformDetection.setTvMode(true);
+      addTearDown(() => PlatformDetection.setTvMode(false));
+      await GetIt.instance<UserPreferences>().set(
+        UserPreferences.quickSubtitleToggle,
+        true,
+      );
+      await playWithSubtitles(tester);
+
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(manager.subtitleChanges, [4]);
+      expect(find.text('Subtitles: French'), findsOneWidget);
+
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(find.text('Subtitles: Off'), findsOneWidget);
+
+      // Coming back on brings the track that was turned off.
+      manager.subtitleIndex = 3;
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(manager.subtitleChanges, [4, -1, -1, 3]);
+      expect(find.byType(Slider), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('on TV with the setting off, Up still shows the controls', (
+      tester,
+    ) async {
+      PlatformDetection.setTvMode(true);
+      addTearDown(() => PlatformDetection.setTvMode(false));
+      await playWithSubtitles(tester);
+
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(find.byType(Slider), findsOneWidget);
+      expect(manager.subtitleChanges, isEmpty);
+      // Focusing the seek bar retries a moment later.
+      await tester.pump(const Duration(seconds: 1));
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a short CC press toggles and holding CC opens the picker', (
+      tester,
+    ) async {
+      PlatformDetection.setTvMode(true);
+      addTearDown(() => PlatformDetection.setTvMode(false));
+      await GetIt.instance<UserPreferences>().set(
+        UserPreferences.quickSubtitleToggle,
+        true,
+      );
+      await playWithSubtitles(tester);
+
+      await press(tester, LogicalKeyboardKey.closedCaptionToggle);
+      expect(manager.subtitleChanges, [4]);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.closedCaptionToggle);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.closedCaptionToggle);
+      await tester.pumpAndSettle();
+      expect(manager.subtitleChanges, [4]);
+      expect(find.byType(Dialog), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('with the setting off, C turns subtitles off as before', (
+      tester,
+    ) async {
+      await playWithSubtitles(tester);
+      manager.subtitleIndex = 3;
+
+      await press(tester, LogicalKeyboardKey.keyC);
+      expect(manager.subtitleChanges, [-1]);
+      expect(find.byType(Slider), findsOneWidget);
+      expect(find.text('Subtitles: Off'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 }

@@ -21,6 +21,7 @@ import 'package:server_core/server_core.dart';
 import 'package:server_jellyfin/server_jellyfin.dart';
 
 import '../../../data/offline/connectivity_aware_media_server_client.dart';
+import '../../../lookup/kujirage_strings.dart';
 import '../../../lookup/local_dictionaries.dart';
 import '../../../lookup/subtitle_dictionary.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
@@ -120,6 +121,9 @@ import '../../widgets/keyboard_shortcuts/keyboard_shortcut_reference.dart';
 import '../../../playback/player_key_bindings.dart';
 import '../../../playback/paused_background_exit.dart';
 import '../../../playback/rewind_subtitles.dart';
+import '../../../util/audio_track_logic.dart';
+import '../../../util/language_matching.dart';
+import '../../../util/playback_track_selection.dart';
 import '../../widgets/syncplay/syncplay_player_button.dart';
 import '../../widgets/syncplay/watch_party_player_button.dart';
 import '../../../syncplay/syncplay_manager.dart';
@@ -133,9 +137,13 @@ import '../../../util/system_ui.dart';
 import 'playback_takeover.dart';
 import 'episode_browser.dart';
 import 'episode_browser_panel.dart';
+import 'kids_player_controls.dart';
 import 'osd_buttons.dart';
 import 'playback_ended_by_server.dart';
 import 'trickplay_housing_inset.dart';
+import 'video_queue_panel.dart';
+
+part 'kujirage_video_player.dart';
 
 class _SubtitleLoadingSpinner extends StatefulWidget {
   const _SubtitleLoadingSpinner();
@@ -305,7 +313,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final backend = _hdrBackend;
     if (backend == null || !backend.isPlayingHdrContent) return null;
     return switch (backend.hdrOutput.status.value) {
-      HdrOutputStatus.disabledByPreference || HdrOutputStatus.failed => 'SDR',
+      HdrOutputStatus.disabledByPreference ||
+      HdrOutputStatus.noHdrOutput ||
+      HdrOutputStatus.failed => 'SDR',
       HdrOutputStatus.active when hdrTonemapped => 'SDR',
       _ => null,
     };
@@ -387,6 +397,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   late ZoomMode _zoomMode;
   bool _subtitleActive = false;
   int? _subtitleIndexBeforeQuickOff;
+  Timer? _ccLongPressTimer;
   bool _subtitleReapplyRetryScheduled = false;
   bool _isStopping = false;
   bool _readyToPop = false;
@@ -514,6 +525,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   List<Map<String, dynamic>> _castPeople = const [];
   EpisodeBrowserController? _episodeBrowser;
   ModalRoute<dynamic>? _episodeBrowserRoute;
+  ModalRoute<dynamic>? _queuePanelRoute;
+  bool _queuePanelOpen = false;
+  int _queuePanelGeneration = 0;
   int _trickplayLoadGeneration = 0;
   static const int _trickplayFrameWidth = 320;
 
@@ -532,6 +546,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     debugLabel: 'video_player_tv_transport_first',
   );
   final _primaryPlayFocus = FocusNode(debugLabel: 'video_player_primary_play');
+  final _kidsHomeFocus = FocusNode(debugLabel: 'video_player_kids_home');
   final _tvSecondaryFocus = FocusNode(debugLabel: 'video_player_tv_secondary');
   final _tvTransportLastFocus = FocusNode(
     debugLabel: 'video_player_tv_transport_last',
@@ -1086,7 +1101,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       }
     }
     _queueSub = _queue.queueChangedStream.listen((_) {
+      // A quick seek's target belongs to the item it started on.
+      _directSeekSettle?.cancel();
+      _directSeekTarget = null;
       _closeEpisodeBrowser();
+      if (!_queueButtonEligible) _closeQueuePanel();
       _loadSegmentsForCurrentItem();
       unawaited(_loadNextAirDate());
       _manager.suppressAutoNext = false;
@@ -1198,6 +1217,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   void dispose() {
     if (kIsWeb) unawaited(BrowserContextMenu.enableContextMenu());
     _englishPeekRequests.close();
+    _closeQueuePanel();
     _cancelPopAfterBackKeyUp?.call();
     _trickplayLoadGeneration++;
     _hdrStatus?.removeListener(_onHdrStatusChanged);
@@ -1242,6 +1262,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _clockTick.dispose();
     _volumeOverlayTimer?.cancel();
     _brightnessOverlayTimer?.cancel();
+    _ccLongPressTimer?.cancel();
     _zoomModeToastTimer?.cancel();
     _removeZoomModeToastOverlay();
     _skipForwardTimer?.cancel();
@@ -1305,6 +1326,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _tvNextUpDismissFocus.dispose();
     _tvTransportFirstFocus.dispose();
     _primaryPlayFocus.dispose();
+    _kidsHomeFocus.dispose();
     _tvSecondaryFocus.dispose();
     _tvTransportLastFocus.dispose();
     _tvSecondaryLastFocus.dispose();
@@ -2077,7 +2099,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     String topSubtitle = '';
     if (item is AggregatedItem) {
       final episodeInfo = item.indexNumber != null
-          ? 'S${item.parentIndexNumber ?? '?'}:E${item.indexNumber}'
+          ? 'S${item.parentIndexNumber ?? '?'}:E${item.episodeNumberText}'
           : null;
       topSubtitle = item.seriesName ?? '';
       topTitle = [
@@ -2490,6 +2512,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _configureCinemaSkip();
     _syncMediaQueuingPreference();
     if (!mounted) return;
+    if (!_queueButtonEligible) _closeQueuePanel();
     _applySubtitleStyle();
     final zoom = _prefs.get(UserPreferences.playerZoomMode);
     if (zoom != _zoomMode) {
@@ -3204,10 +3227,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     });
   }
 
+  bool get _kidsMode => _prefs.get(UserPreferences.kidsModeEnabled);
+
   // The paused description covers the picture where the controls sit, so
   // with one to show the controls still hide while paused and it shows once
   // they do.
   bool get _hasPausedDescriptionCard =>
+      !_kidsMode &&
       _bringupState.phase == PlaybackBringupPhase.ready &&
       _prefs.get(UserPreferences.showDescriptionOnPause) &&
       _currentItemDescription() != null;
@@ -3288,6 +3314,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
     if (_isSkipSegmentButtonVisible || _isCinemaSkipVisible) {
       _focusTvSkipSegment();
+      return;
+    }
+    // The kid controls have no seek bar, so Play takes the focus.
+    if (_kidsMode) {
+      _focusTvPrimaryButton();
       return;
     }
     _focusTvSeekbar();
@@ -3632,7 +3663,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   // A dialog that takes focus mid-hold never delivers the key-up.
   void _onOverlayFocusChanged() {
-    if (_overlayFocus.hasFocus || _tvTemporarySpeedHoldKey == null) return;
+    if (_overlayFocus.hasFocus) return;
+    _ccLongPressTimer?.cancel();
+    if (_tvTemporarySpeedHoldKey == null) return;
     setState(_cancelTemporarySpeed);
   }
 
@@ -3822,254 +3855,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       .get(UserPreferences.appleTvClickpadSeekMode)
       .allowsSeek(controlsVisible: _controlsVisible, playing: !_state.isPaused);
 
-  bool get _keepSeekBarHidden =>
-      !_controlsVisible && PlatformDetection.isAndroid && PlatformDetection.isTV &&
-      !_prefs.get(UserPreferences.showSeekBarWhenSkipping);
-
   bool _lookupOpen = false;
-
   LookupRemote? _lookupRemote;
   final _englishPeekRequests = StreamController<double?>.broadcast(sync: true);
   ({Duration time, double position})? _lookupPress;
-
-  bool get _canPeek =>
-      ((!_controlsVisible && !_isSeeking) ||
-          (PlatformDetection.isTV && _tvSeekbarFocus.hasPrimaryFocus)) &&
-      !_showNextUp && !_isOsdLocked &&
-      !_isInPiP && !_routeCovered && !_castOwnsTransport && !_isCurrentPreroll &&
-      !_isCinemaSkipVisible &&
-      (_activeMediaKitBackend != null || _activeMedia3Backend != null);
-
-  double _subtitlePosition() {
-    final backend = _activeBackend!;
-    final position = _isSeeking ? _scrubBasePosition : backend.position;
-    return position.inMicroseconds / 1000000 - backend.subtitleDelaySeconds;
-  }
-
-  Future<void> _loadLookupRemote() async {
-    final settings = await lookupChannel.invokeMapMethod<String, dynamic>('settings');
-    if (mounted && settings?['enabled'] == true) {
-      _lookupRemote = LookupRemote.fromSettings(settings!);
-    }
-  }
-
-  KeyEventResult _handleLookupButton(KeyEvent event) {
-    final remote = _lookupRemote;
-    if (remote == null ||
-        LookupRemote.normalize(event.logicalKey) != remote.key(LookupButton.open)) {
-      return KeyEventResult.ignored;
-    }
-    if (event is KeyDownEvent) {
-      _lookupPress = _canPeek ? (time: event.timeStamp, position: _subtitlePosition()) : null;
-    }
-    final press = _lookupPress;
-    if (press == null) return KeyEventResult.ignored;
-    if (event is KeyUpEvent) {
-      _lookupPress = null;
-      if (_canPeek && !event.synthesized) {
-        if (event.timeStamp - press.time >= remote.holdDelay) {
-          _englishPeekRequests.add(press.position);
-        } else {
-          unawaited(_openLookup(remote: remote));
-        }
-      }
-    }
-    return KeyEventResult.handled;
-  }
-
-  bool get _canSeekSubtitles {
-    final index = _manager.subtitleStreamIndex;
-    return index != null && index >= 0 && !_castOwnsTransport &&
-        !_isCurrentPreroll && _activeBackend != null &&
-        _currentPlaybackMediaStreams().any((stream) =>
-            stream['Type'] == 'Subtitle' && stream['Index'] == index &&
-            isTextSubtitleStream(stream));
-  }
-
-  void _quickRewind({bool withIndicator = false}) {
-    void timedRewind() {
-      final ms = -_prefs.get(UserPreferences.skipBackLength);
-      _seekRelative(ms, showControls: false);
-      if (withIndicator) _showSkipIndicator(ms);
-    }
-
-    if (!_canSeekSubtitles) {
-      timedRewind();
-      return;
-    }
-    unawaited(_seekSubtitle(
-      forward: false,
-      onUnavailable: timedRewind,
-      withIndicator: withIndicator,
-    ));
-  }
-
-  Future<void> _seekSubtitle({
-    required bool forward,
-    VoidCallback? onUnavailable,
-    bool withIndicator = false,
-  }) async {
-    final backend = _activeBackend;
-    final item = _queue.currentItem;
-    final resolution = _manager.currentResolution;
-    final stream = _manager.subtitleStreamIndex;
-    if (backend == null || _castOwnsTransport || _isCurrentPreroll) return;
-    _noteViewerActivity();
-    final position = _directSeekTarget ?? _transportPosition;
-    final scrubId = _scrubSeekCommitId;
-    final lastSeek = _lastSeekTime;
-    final loading = SubtitleCueLoader.load(_manager, stream,
-      client: item is AggregatedItem ? _clientForItem(item) : null,
-      itemId: item is AggregatedItem ? item.id : null,
-    );
-    // A slow first fetch can still fill the cache for the next press.
-    final cues = onUnavailable == null
-        ? await loading
-        : await loading?.timeout(const Duration(seconds: 2), onTimeout: () => null);
-    if (!mounted ||
-        scrubId != _scrubSeekCommitId ||
-        lastSeek != _lastSeekTime ||
-        !identical(backend, _activeBackend) ||
-        !identical(item, _queue.currentItem) ||
-        _castOwnsTransport ||
-        !identical(resolution, _manager.currentResolution) ||
-        stream != _manager.subtitleStreamIndex) {
-      return;
-    }
-    final from = _directSeekTarget ?? position;
-    final target = cues == null ? null : adjacentSubtitleStart(
-      cues, from, forward: forward, delaySeconds: backend.subtitleDelaySeconds,
-    );
-    if (target == null || (_state.duration > Duration.zero && target >= _state.duration)) {
-      if (onUnavailable != null) {
-        onUnavailable();
-        return;
-      }
-      final l10n = AppLocalizations.of(context);
-      _showPlayerToast(cues == null
-          ? l10n.subtitleTimingUnavailable
-          : forward ? l10n.noNextSubtitle : l10n.noPreviousSubtitle);
-      return;
-    }
-    _suppressSeekPrompts();
-    if (withIndicator) _showSkipIndicator((target - from).inMilliseconds);
-    await _seekDirect(target);
-  }
-
-  Future<String> _readRemoteCaption(PlayerBackend backend, int? stream) async {
-    // Read the native renderer at the paused frame. Some ASS/sidecar renderers
-    // expose only timed track events, which the subtitle timeline already loads.
-    // A scrub preview can point to a different line from the paused renderer.
-    final preview = _isSeeking ? _scrubBasePosition : null;
-    final position = preview ?? backend.position;
-    String text = '';
-    if (preview == null && backend is MediaKitPlayerBackend) text = await backend.lookupCaption();
-    if (preview == null && backend is Media3PlayerBackend) {
-      final cue = await backend.lookupCaption();
-      text = cue?['text'] as String? ?? '';
-    }
-    if (text.trim().isNotEmpty) return text.trim();
-    final item = _queue.currentItem;
-    final cues = await SubtitleCueLoader.load(_manager, stream,
-      client: item is AggregatedItem ? _clientForItem(item) : null,
-      itemId: item is AggregatedItem ? item.id : null,
-    );
-    if (cues == null) return '';
-    final at = position.inMicroseconds / 1000000 - backend.subtitleDelaySeconds;
-    return [for (final cue in cues) if (cue.start <= at && at < cue.end) cue.text].join('\n').trim();
-  }
-
-  FetchDefinitions? _dictionaryFor(dynamic item) {
-    if (!_prefs.get(UserPreferences.useJellyfinDictionaries)) {
-      return localDictionaries.lookup;
-    }
-    final serverId = _serverIdForQueueItem(item);
-    final client = serverId == null
-        ? GetIt.instance<MediaServerClient>()
-        : _clientFactory.getClientIfExists(serverId);
-    final server = client is ConnectivityAwareMediaServerClient ? client.onlineClient : client;
-    return server is JellyfinMediaServerClient ? server.lookupSubtitle : null;
-  }
-
-  Future<void> _openLookup({String? sentence, int offset = 0, LookupRemote? remote, Future<void>? hoverClosed}) async {
-    final backend = _activeBackend;
-    if (_lookupOpen || _isInPiP || backend == null) return;
-    final stream = _manager.subtitleStreamIndex;
-    if (remote != null && (stream == null || stream < 0)) {
-      _showPlayerToast('Select a Japanese text subtitle track first');
-      return;
-    }
-    _lookupOpen = true;
-    final item = _queue.currentItem;
-    final resume = _state.isPlaying;
-    bool sameItem() => identical(backend, _activeBackend) &&
-        identical(item, _queue.currentItem) && stream == _manager.subtitleStreamIndex;
-    try {
-      if (resume) await _manager.pause();
-      if (!mounted || !sameItem() || _routeCovered) return;
-      if (hoverClosed != null) {
-        await hoverClosed;
-        return;
-      }
-      final line = sentence ?? await _readRemoteCaption(backend, stream);
-      if (!mounted || !sameItem() || _routeCovered) return;
-      if (!isJapaneseLookupSentence(line)) {
-        _showPlayerToast('No Japanese text subtitle at this position');
-        return;
-      }
-      await showFocusRestoringDialog<void>(
-        context: context,
-        builder: (_) => LookupPopup(sentence: line, offset: offset, remote: remote, fetch: _dictionaryFor(item)),
-      );
-    } finally {
-      _lookupOpen = false;
-      if (mounted && resume && sameItem() && !_routeCovered &&
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        await _manager.resume();
-      }
-    }
-  }
-
-  Widget _buildLookupCaptions() {
-    final backend = _activeBackend!;
-    final item = _queue.currentItem;
-    final stream = _manager.subtitleStreamIndex;
-    final source = _manager.currentResolution;
-    return KujirageCaptions(
-      fetch: _dictionaryFor(item),
-      key: ValueKey((backend, item is AggregatedItem ? item.id : item, source?.mediaSourceId, stream)),
-      backend: backend,
-      subtitleCodec: source?.mediaStreams.where(
-        (s) => s['Type'] == 'Subtitle' && s['Index'] == stream,
-      ).firstOrNull?['Codec'] as String?,
-      style: _buildSubtitleConfig(),
-      loadCues: () => SubtitleCueLoader.load(_manager, stream,
-        client: item is AggregatedItem ? _clientForItem(item) : null,
-        itemId: item is AggregatedItem ? item.id : null,
-      ),
-      onTap: (sentence, offset) => _openLookup(sentence: sentence, offset: offset),
-      onHoverSession: PlatformDetection.isWindows ? (closed) => _openLookup(hoverClosed: closed) : null,
-    );
-  }
-
-  Widget _buildEnglishPeek() {
-    final item = _queue.currentItem;
-    final source = _manager.currentResolution;
-    final primary = _manager.subtitleStreamIndex;
-    final english = englishSubtitleIndex(source?.mediaStreams ?? const []);
-    return EnglishSubtitlePeek(
-      key: ValueKey((_activeBackend, item, source, primary, english)),
-      primaryIndex: primary,
-      englishIndex: english,
-      requests: _englishPeekRequests.stream,
-      readPosition: _subtitlePosition,
-      showButton: !PlatformDetection.isTV,
-      loadTrack: (index) => SubtitleCueLoader.load(_manager, index,
-        client: item is AggregatedItem ? _clientForItem(item) : null,
-        itemId: item is AggregatedItem ? item.id : null,
-      ),
-    );
-  }
 
   SubtitleViewConfiguration _buildSubtitleConfig() =>
       buildSubtitleViewConfiguration(
@@ -4260,6 +4049,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (PlatformDetection.isTV && _controlsVisible && !_isOsdLocked) {
         _scheduleHide();
       }
+      if (event.logicalKey == LogicalKeyboardKey.closedCaptionToggle &&
+          _ccLongPressTimer?.isActive == true) {
+        _ccLongPressTimer!.cancel();
+        unawaited(_toggleSubtitlesQuick());
+        return KeyEventResult.handled;
+      }
       if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
           event.logicalKey == LogicalKeyboardKey.arrowRight) {
         _resetSeekAcceleration();
@@ -4312,6 +4107,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         }
         return KeyEventResult.handled;
       }
+      if (_quickSubtitleUp(event)) return KeyEventResult.handled;
       // A session D-pad navigates the visible controls. Desktop arrow-key
       // seek/volume shortcuts remain available to the local keyboard.
       if (!_controlsVisible || primaryFocus == _overlayFocus) {
@@ -4379,7 +4175,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
       if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
         if (primaryFocus == _tvSkipSegmentFocus) {
-          _focusTvSeekbar();
+          if (_kidsMode) {
+            _showControls();
+            _focusTvPrimaryButton();
+          } else {
+            _focusTvSeekbar();
+          }
           return KeyEventResult.handled;
         }
         if (primaryFocus == _tvTransportFirstFocus ||
@@ -4411,7 +4212,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             return KeyEventResult.ignored;
           }
           if (!_controlsVisible) {
-            if (!_clickpadSeekAllowed) {
+            if (_kidsMode) {
+              _showControls(focusSeekbar: true);
+            } else if (!_clickpadSeekAllowed) {
               _clickpadBlockedKey = event.logicalKey;
               _showControls(focusSeekbar: true);
             } else if (_beginHeldSeek(
@@ -4428,6 +4231,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           if (_showNextUp) {
             return KeyEventResult.ignored;
           }
+          if (_quickSubtitleUp(event)) return KeyEventResult.handled;
           if (!_controlsVisible) {
             _showControls(focusSeekbar: true);
             return KeyEventResult.handled;
@@ -4475,6 +4279,21 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           if (!_keepSeekBarHidden) _showControls(focusSeekbar: PlatformDetection.isTV);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.closedCaptionToggle:
+          // A short press toggles on release, holding opens the picker.
+          if (_prefs.get(UserPreferences.quickSubtitleToggle)) {
+            if (event is KeyDownEvent) {
+              _ccLongPressTimer?.cancel();
+              _ccLongPressTimer = Timer(const Duration(milliseconds: 450), () {
+                if (_hasSubtitleChoices) {
+                  _showTrackSelector(
+                    audio: false,
+                    closeKeys: {LogicalKeyboardKey.closedCaptionToggle},
+                  );
+                }
+              });
+            }
+            return KeyEventResult.handled;
+          }
           if (event is KeyDownEvent && _hasSubtitleChoices) {
             _showTrackSelector(audio: false, closeKeys: {event.logicalKey});
           }
@@ -4575,7 +4394,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         _showControls();
         return KeyEventResult.handled;
       case PlayerAction.toggleSubtitles:
-        unawaited(_toggleSubtitlesQuick());
+        if (event is! KeyRepeatEvent) {
+          unawaited(_toggleSubtitlesQuick());
+        }
         return KeyEventResult.handled;
       case PlayerAction.slowDown:
         _stepPlaybackSpeed(-1);
@@ -4629,11 +4450,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   @override
   Widget build(BuildContext context) {
     final hideOsdForPreroll = _isCurrentPreroll;
+    // Kids Mode turns the surface gestures off, since a small child would only
+    // set them off by accident.
+    final kidsMode = _kidsMode;
     // Volume and brightness ride on the vertical swipe, which is easy to brush
     // by accident when a phone changes hands, so it turns off on its own
     // rather than by locking the whole OSD.
     final swipeGestures =
         PlatformDetection.useMobileUi &&
+        !kidsMode &&
         !_isOsdLocked &&
         _prefs.get(UserPreferences.playerSwipeGestures);
     // Only with the controls down, so a slow press on a button isn't taken
@@ -4641,6 +4466,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final holdForSpeed =
         _temporarySpeedActive ||
         (PlatformDetection.useMobileUi &&
+            !kidsMode &&
             !_controlsVisible &&
             _canUseTemporarySpeed());
     // Only with the controls down, since the seek bar is there otherwise. It
@@ -4648,6 +4474,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final swipeSeek =
         _swipeSeekFrom != null ||
         (PlatformDetection.useMobileUi &&
+            !kidsMode &&
             !_controlsVisible &&
             !_isOsdLocked &&
             !hideOsdForPreroll &&
@@ -4809,18 +4636,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                                   // WS_EX_TRANSPARENT, so these widgets are still
                                   // what gets hit-tested. Only their pixels are
                                   // re-sent by HdrOverlayCapture.
-                                  _buildTopOverlay(context),
-                                  if (!PlatformDetection.useLeanbackUi &&
-                                      !_transportDocked &&
-                                      !_partyHoldsStart)
-                                    Positioned.fill(
-                                      top:
-                                          DeviceHinge.laptopFoldY(context) ?? 0,
-                                      child: Center(
-                                        child: _buildCenterTransportControls(),
+                                  if (kidsMode)
+                                    Positioned.fill(child: _buildKidsControls())
+                                  else ...[
+                                    _buildTopOverlay(context),
+                                    if (!PlatformDetection.useLeanbackUi &&
+                                        !_transportDocked &&
+                                        !_partyHoldsStart)
+                                      Positioned.fill(
+                                        top:
+                                            DeviceHinge.laptopFoldY(context) ??
+                                            0,
+                                        child: Center(
+                                          child:
+                                              _buildCenterTransportControls(),
+                                        ),
                                       ),
-                                    ),
-                                  _buildBottomOverlay(context),
+                                    _buildBottomOverlay(context),
+                                  ],
                                 ],
                               ),
                             ),
@@ -5146,7 +4979,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           if (controller == null) {
             return const ColoredBox(color: Colors.black);
           }
-          return Video(
+          final video = Video(
             key: _videoSurfaceKey,
             controller: controller,
             wakelock: false,
@@ -5158,6 +4991,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             pauseUponEnteringBackgroundMode:
                 !PlatformDetection.isIOS && !PlatformDetection.isAndroid,
             subtitleViewConfiguration: _buildSubtitleConfig(),
+          );
+          final window = mediaKitBackend.hdrOutput.window;
+          return HdrTextureGeometry(
+            onGeometry: (rect) => window.textureShown(this, rect),
+            onDetached: () => window.textureGone(this),
+            child: video,
           );
         },
       ),
@@ -5379,7 +5218,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   Widget _buildPausedDescriptionOverlay() {
-    if (!_prefs.get(UserPreferences.showDescriptionOnPause)) {
+    if (_kidsMode || !_prefs.get(UserPreferences.showDescriptionOnPause)) {
       return const SizedBox.shrink();
     }
     final description = _currentItemDescription();
@@ -5597,6 +5436,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _scheduleOverlayMeasurement();
     final l10n = AppLocalizations.of(context);
     final padding = MediaQuery.of(context).padding;
+    // Apple TV reports its overscan margins as side insets, so a TV keeps the
+    // same fixed margin as its bottom bar.
+    final sides = PlatformDetection.isTV ? EdgeInsets.zero : padding;
     return Positioned(
       top: 0,
       left: 0,
@@ -5605,8 +5447,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         key: _topOverlayKey,
         padding: EdgeInsets.only(
           top: padding.top + AppSpacing.spaceSm,
-          left: AppSpacing.spaceLg,
-          right: AppSpacing.spaceLg,
+          left: math.max(AppSpacing.spaceLg, sides.left),
+          right: math.max(AppSpacing.spaceLg, sides.right),
           bottom: AppSpacing.spaceMd,
         ),
         decoration: const BoxDecoration(
@@ -5675,7 +5517,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       title = item.name;
       seriesName = item.seriesName;
       episodeInfo = item.indexNumber != null
-          ? 'S${item.parentIndexNumber ?? '?'}:E${item.indexNumber}'
+          ? 'S${item.parentIndexNumber ?? '?'}:E${item.episodeNumberText}'
           : null;
     } else if (item is Map) {
       title = (item['Name'] ?? '') as String;
@@ -5858,6 +5700,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   Widget _buildStandardBottomOverlay(BuildContext context) {
     final padding = MediaQuery.of(context).padding;
+    final sidePadding = EdgeInsets.only(
+      left: math.max(AppSpacing.spaceLg, padding.left),
+      right: math.max(AppSpacing.spaceLg, padding.right),
+    );
     return Positioned(
       bottom: 0,
       left: 0,
@@ -5866,19 +5712,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(
-              left: AppSpacing.spaceLg,
-              right: AppSpacing.spaceLg,
-            ),
-            child: _buildTrickplaySeekPreview(),
-          ),
+          Padding(padding: sidePadding, child: _buildTrickplaySeekPreview()),
           Container(
             key: _bottomOverlayKey,
-            padding: EdgeInsets.only(
+            padding: sidePadding.copyWith(
               bottom: padding.bottom + AppSpacing.spaceSm,
-              left: AppSpacing.spaceLg,
-              right: AppSpacing.spaceLg,
             ),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
@@ -6638,6 +6476,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         final canBrowse = _canBrowseEpisodes(item);
         final hasCast = _hasCastCrew(item);
         final showSubtitleButton = _hasSubtitleChoices;
+        final quickSubtitles =
+            !PlatformDetection.isTV &&
+            _hasSubtitleStreams &&
+            _prefs.get(UserPreferences.quickSubtitleToggle);
         final subtitleButtonIcon = _hasSubtitleStreams
             ? Icons.subtitles_outlined
             : Icons.download_rounded;
@@ -6716,6 +6558,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               extent: secondaryExtent,
               tooltip: l10n.chapters,
             ),
+          if (shows(OsdButton.queue) && _queueButtonEligible)
+            OsdButton.queue: _controlButton(
+              Icons.playlist_play_rounded,
+              onPressed: _showQueue,
+              size: secondaryIconSize,
+              extent: secondaryExtent,
+              tooltip: l10n.playerQueue,
+            ),
           if (canBrowse && shows(OsdButton.episodes))
             OsdButton.episodes: _controlButton(
               Icons.video_library_outlined,
@@ -6727,7 +6577,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
           if (showSubtitleButton && shows(OsdButton.subtitles))
             OsdButton.subtitles: _controlButton(
               subtitleButtonIcon,
-              onPressed: () => _showTrackSelector(audio: false),
+              onPressed: quickSubtitles
+                  ? () => unawaited(_toggleSubtitlesQuick())
+                  : () => _showTrackSelector(audio: false),
+              onLongPress: quickSubtitles
+                  ? () => _showTrackSelector(audio: false)
+                  : null,
               size: secondaryIconSize,
               extent: secondaryExtent,
               tooltip: l10n.subtitles,
@@ -7304,8 +7159,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     } catch (_) {}
   }
 
+  // Kids Mode leaves it off like the other surface gestures, which also lets a
+  // tap bring the controls up at once instead of after the double-tap wait.
   bool get _surfaceDoubleTapSeeks =>
-      PlatformDetection.useMobileUi && !_isOsdLocked && !_isCurrentPreroll;
+      PlatformDetection.useMobileUi &&
+      !_isOsdLocked &&
+      !_isCurrentPreroll &&
+      !_kidsMode;
 
   // onDoubleTap holds back every tap under it, the controls included, until
   // the double-tap timeout runs out. So the desktop double-click is timed here
@@ -7899,23 +7759,153 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
   }
 
-  Widget _rewindButton(AppLocalizations l10n, double size, double extent) {
-    final bySubtitle = _canSeekSubtitles;
-    return _controlButton(
-      bySubtitle ? Icons.replay_rounded : seekBackIcon(_prefs.get(UserPreferences.skipBackLength)),
-      onPressed: _quickRewind,
-      size: size,
-      extent: extent,
-      tooltip: _tooltipMessage(
-        bySubtitle ? l10n.previousSubtitle : l10n.playerTooltipSeekBack,
-        shortcut: 'Left',
-      ),
+  Widget _buildKidsControls() {
+    _scheduleOverlayMeasurement();
+    final item = _queue.currentItem;
+    final logoUrl = item == null ? null : _logoUrlForQueueItem(item);
+    final episodeName = item is AggregatedItem && item.seriesName != null
+        ? item.name
+        : null;
+    final next = _nextUpCandidate();
+    final audioStreams = _currentPlaybackMediaStreams()
+        .where((s) => s['Type'] == 'Audio')
+        .toList();
+    final spoken =
+        audioStreams.firstWhere(
+              (s) => s['Index'] == _manager.audioStreamIndex,
+              orElse: () => const <String, dynamic>{},
+            )['Language']
+            as String?;
+    final wordsOn = (_manager.subtitleStreamIndex ?? -1) >= 0;
+    final wordsTarget = _kidsWordsIndex(spoken);
+    final languages = kidsAudioLanguageChoices(audioStreams);
+    return StreamBuilder<bool>(
+      stream: _state.playingStream,
+      initialData: _state.isPlaying,
+      builder: (context, _) {
+        final isPlaying = _isPlayingShown;
+        return KidsPlayerControls(
+          showName: _currentItemTitle(),
+          episodeName: episodeName,
+          logo: logoUrl == null
+              ? null
+              : offlineAwareImageProvider(logoUrl, headers: serverImageHeaders),
+          tick: _clockTick,
+          progress: () {
+            final duration = _state.duration.inMilliseconds;
+            if (duration <= 0) return 0;
+            // A skip while paused reports its new spot only once playback
+            // runs again, so the star follows the seek target until then.
+            return _seekBasePosition.inMilliseconds / duration;
+          },
+          isPlaying: isPlaying,
+          playFocusNode: _primaryPlayFocus,
+          homeFocusNode: _kidsHomeFocus,
+          panelKey: _bottomOverlayKey,
+          onHome: () => unawaited(_exitPlayback()),
+          onPlayPause: () => _handleControlButtonPress(
+            () => isPlaying
+                ? _manager.pause()
+                : unawaited(_resumeWithConfiguredRewind()),
+          ),
+          onBack: () =>
+              _seekRelative(-_prefs.get(UserPreferences.skipBackLength)),
+          onForward: () =>
+              _seekRelative(_prefs.get(UserPreferences.skipForwardLength)),
+          wordsOn: wordsOn,
+          onToggleWords: wordsOn || wordsTarget != null
+              ? () => unawaited(_toggleKidsWords(wordsTarget))
+              : null,
+          languageName: languages.isEmpty || spoken == null
+              ? null
+              : languageOwnName(spoken),
+          onNextLanguage: languages.isEmpty
+              ? null
+              : () => unawaited(_nextKidsLanguage(languages, spoken)),
+          upNext: next == null
+              ? null
+              : KidsUpNext(
+                  title: next.name,
+                  number: next.indexNumber,
+                  image: next.primaryImageTag == null
+                      ? null
+                      : offlineAwareImageProvider(
+                          _clientForItem(next).imageApi.getPrimaryImageUrl(
+                            next.id,
+                            maxWidth: 400,
+                            tag: next.primaryImageTag,
+                          ),
+                          headers: serverImageHeaders,
+                        ),
+                  onPlay: () => unawaited(_manager.next()),
+                ),
+        );
+      },
     );
+  }
+
+  int? _kidsWordsIndex(String? spokenLanguage) {
+    final secondary = _manager.secondarySubtitleStreamIndex;
+    return selectKidsSubtitleIndex(
+      subtitleStreams: _currentPlaybackMediaStreams()
+          .where((s) => s['Type'] == 'Subtitle' && s['Index'] != secondary)
+          .toList(),
+      spokenLanguage: spokenLanguage,
+      appLanguage: Localizations.localeOf(context).languageCode,
+      prefs: _prefs,
+    );
+  }
+
+  Future<void> _toggleKidsWords(int? target) async {
+    _showControls();
+    if ((_manager.subtitleStreamIndex ?? -1) >= 0) {
+      await _runSinglePlayerMutation(
+        'subtitles_off',
+        _manager.disableSubtitles,
+      );
+    } else if (target != null) {
+      await _runSinglePlayerMutation(
+        'subtitles_on_$target',
+        () => _manager.changeSubtitleTrack(target),
+      );
+    }
+    if (!mounted) return;
+    _syncSubtitleActive();
+    setState(() {});
+  }
+
+  Future<void> _nextKidsLanguage(
+    List<({int index, String language})> choices,
+    String? spokenLanguage,
+  ) async {
+    _showControls();
+    final at = choices.indexWhere(
+      (c) => matchLang(c.language, spokenLanguage ?? ''),
+    );
+    final next = choices[(at + 1) % choices.length];
+    await _runSinglePlayerMutation(
+      'audio_${next.index}',
+      () => _manager.changeAudioTrack(next.index),
+    );
+    if (!mounted) return;
+    // Words that are on follow the new voices.
+    final words = _kidsWordsIndex(next.language);
+    final current = _manager.subtitleStreamIndex ?? -1;
+    if (current >= 0 && words != null && words != current) {
+      await _runSinglePlayerMutation(
+        'subtitles_on_$words',
+        () => _manager.changeSubtitleTrack(words),
+      );
+    }
+    if (!mounted) return;
+    _syncSubtitleActive();
+    setState(() {});
   }
 
   Widget _controlButton(
     IconData icon, {
     required VoidCallback onPressed,
+    VoidCallback? onLongPress,
     double size = 24,
     double extent = 48,
     String? tooltip,
@@ -7934,7 +7924,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         child: AdaptiveIcon(icon, color: iconColor, size: size),
       );
     }
-    return SizedBox(
+    final button = SizedBox(
       width: extent,
       height: extent,
       child: IconButton(
@@ -7945,6 +7935,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(),
       ),
+    );
+    if (onLongPress == null) return button;
+    return GestureDetector(
+      onLongPress: () => _handleControlButtonPress(onLongPress),
+      child: button,
     );
   }
 
@@ -8147,29 +8142,80 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   /// One key that puts the subtitles out and back. Turning them off remembers
-  /// the track, turning them on brings that track back, and with nothing to
-  /// bring back the selector opens so there is always a visible response.
+  /// the track and turning them on brings it back. With Quick Subtitle Toggle
+  /// on, the best track for the viewer's languages stands in when there's
+  /// nothing to bring back and a notification replaces the controls. The
+  /// selector opens when no track can be picked, so a press always shows
+  /// something.
   Future<void> _toggleSubtitlesQuick() async {
+    final quick = _prefs.get(UserPreferences.quickSubtitleToggle);
+    final l10n = AppLocalizations.of(context);
+    void notify(String message) {
+      if (quick &&
+          mounted &&
+          _prefs.get(UserPreferences.quickSubtitleToggleToast)) {
+        _showPlayerToast(message);
+      }
+    }
+
     final activeIndex = _manager.subtitleStreamIndex ?? -1;
     if (activeIndex >= 0) {
       _subtitleIndexBeforeQuickOff = activeIndex;
-      await _runSinglePlayerMutation(
+      if (await _runSinglePlayerMutation(
         'subtitles_off',
         _manager.disableSubtitles,
-      );
+      )) {
+        notify(l10n.playerSubtitlesOff);
+      }
     } else {
+      final secondary = _manager.secondarySubtitleStreamIndex;
+      final usable = _currentPlaybackMediaStreams()
+          .where(
+            (s) =>
+                s['Type'] == 'Subtitle' &&
+                s['Index'] is int &&
+                s['Index'] != secondary,
+          )
+          .toList();
       final remembered = _subtitleIndexBeforeQuickOff;
-      if (remembered == null || remembered < 0) {
-        _showTrackSelector(audio: false);
+      final target = usable.any((s) => s['Index'] == remembered)
+          ? remembered
+          : quick
+          ? selectRewindSubtitleIndex(subtitleStreams: usable, prefs: _prefs)
+          : null;
+      if (target == null || target < 0) {
+        if (quick && !_hasSubtitleChoices) {
+          notify(l10n.playerNoSubtitlesAvailable);
+        } else {
+          _showTrackSelector(audio: false);
+        }
         return;
       }
-      await _runSinglePlayerMutation(
-        'subtitles_on_$remembered',
-        () => _manager.changeSubtitleTrack(remembered),
-      );
+      if (await _runSinglePlayerMutation(
+        'subtitles_on_$target',
+        () => _manager.changeSubtitleTrack(target),
+      )) {
+        final stream = usable.firstWhere((s) => s['Index'] == target);
+        final label =
+            [stream['DisplayTitle'], stream['Title'], stream['Language']]
+                .whereType<String>()
+                .map((s) => s.trim())
+                .firstWhere((s) => s.isNotEmpty, orElse: () => l10n.subtitles);
+        notify(l10n.playerSubtitlesOn(label));
+      }
     }
     _syncSubtitleActive();
-    _showControls();
+    if (!quick) _showControls();
+  }
+
+  bool _quickSubtitleUp(KeyEvent event) {
+    if (_controlsVisible ||
+        event.logicalKey != LogicalKeyboardKey.arrowUp ||
+        !_prefs.get(UserPreferences.quickSubtitleToggle)) {
+      return false;
+    }
+    if (event is! KeyRepeatEvent) unawaited(_toggleSubtitlesQuick());
+    return true;
   }
 
   void _showSpeedSelector() {
@@ -8254,6 +8300,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     bool secondary = false,
     Set<LogicalKeyboardKey> closeKeys = const {},
   }) {
+    _ccLongPressTimer?.cancel();
     unawaited(
       TrackPicker.show(
         context,
@@ -8529,6 +8576,81 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _seekDirect(Duration(microseconds: startTicks(chapters[result]) ~/ 10));
     }());
     _showControls();
+  }
+
+  bool get _queueButtonEligible =>
+      isQueueButtonVisible(_prefs, _queue, offline: _manager.isOfflinePlayback);
+
+  // A watch party, SyncPlay or a cast device moves the queue for everyone,
+  // so then the panel only shows it.
+  bool _canNavigateQueue() =>
+      mounted &&
+      !_manager.bringupState.phase.isInProgress &&
+      _syncPlayManager?.state.enabled != true &&
+      _watchParty?.controlsPlayback != true &&
+      !_castOwnsTransport;
+
+  void _showQueue() {
+    if (_queuePanelOpen || !_queueButtonEligible) return;
+    _queuePanelOpen = true;
+    final opening = ++_queuePanelGeneration;
+    unawaited(() async {
+      try {
+        await showStyledPlayerDialog<void>(
+          context,
+          title: AppLocalizations.of(context).playerQueue,
+          maxWidth: 760,
+          showCancel: true,
+          builder: (dialogCtx) {
+            final route = ModalRoute.of(dialogCtx);
+            // Closed before it was built, so it takes itself down.
+            if (!mounted ||
+                opening != _queuePanelGeneration ||
+                !_queueButtonEligible) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (route?.isActive == true) {
+                  route!.navigator?.removeRoute(route);
+                }
+              });
+              return const SizedBox.shrink();
+            }
+            _queuePanelRoute = route;
+            return VideoQueuePanel(
+              queue: _queue,
+              canNavigate: _canNavigateQueue,
+              navigationChanges: Listenable.merge([
+                _syncPlayManager,
+                _watchParty,
+                _castService.activeKindNotifier,
+              ]),
+              onSelect: (index) async {
+                _dropScrubSession(resume: false);
+                await _manager.playFromQueue(index);
+                if (mounted) _noteViewerActivity();
+              },
+            );
+          },
+        );
+      } finally {
+        if (opening == _queuePanelGeneration) {
+          _queuePanelRoute = null;
+          _queuePanelOpen = false;
+        }
+        if (mounted && !_queuePanelOpen) _showControls();
+      }
+    }());
+    _showControls();
+  }
+
+  void _closeQueuePanel() {
+    _queuePanelGeneration++;
+    _queuePanelOpen = false;
+    final route = _queuePanelRoute;
+    _queuePanelRoute = null;
+    if (route == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
   }
 
   bool _canBrowseEpisodes(dynamic item) => canBrowseEpisodes(

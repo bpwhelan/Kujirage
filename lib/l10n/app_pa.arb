@@ -6524,7 +6524,7 @@
     "settingsPrivacyPolicy": "ਪਰਾਈਵੇਟ ਨੀਤੀ",
     "settingsPrivacyPolicySubtitle": "Moonfin ਤੁਹਾਡੇ ਡੇਟਾ ਨੂੰ ਕਿਵੇਂ ਸੰਭਾਲਦਾ ਹੈ",
     "settingsCheckForUpdates": "ਅੱਪਡੇਟਾਂ ਦੀ ਜਾਂਚ ਕਰੋ",
-    "settingsCheckForUpdatesSubtitle": "ਨਵੀਨਤਮ Kujirage ਰੀਲੀਜ਼ ਦੀ ਜਾਂਚ ਕਰੋ",
+    "settingsCheckForUpdatesSubtitle": "ਨਵੀਨਤਮ Moonfin ਰੀਲੀਜ਼ ਦੀ ਜਾਂਚ ਕਰੋ",
     "settingsPoweredByFlutter": "ਫਲਟਰ ਦੁਆਰਾ ਸੰਚਾਲਿਤ",
     "settingsLicenseNoticesCount": "{count, plural, one {# ਲਾਇਸੈਂਸ ਸੂਚਨਾ} other {# ਲਾਇਸੈਂਸ ਸੂਚਨਾਵਾਂ}}",
     "@settingsLicenseNoticesCount": {
@@ -9448,5 +9448,93 @@
     "sharedKeep": "ਰੱਖੋ",
     "@sharedKeep": {
         "description": "Button: do not cancel or delete the shared recording"
+    },
+    "mediaBarSortDateAddedNewest": "ਸ਼ਾਮਲ ਕਰਨ ਦੀ ਮਿਤੀ (ਸਭ ਤੋਂ ਨਵੀਂ ਪਹਿਲਾਂ)",
+    "@mediaBarSortDateAddedNewest": {
+        "description": "Media bar sort order option: newest added to library first"
+    },
+    "mediaBarSortDateAddedOldest": "ਸ਼ਾਮਲ ਕਰਨ ਦੀ ਮਿਤੀ (ਸਭ ਤੋਂ ਪੁਰਾਣੀ ਪਹਿਲਾਂ)",
+    "@mediaBarSortDateAddedOldest": {
+        "description": "Media bar sort order option: oldest added to library first"
+    },
+    "originalTitleModeOff": "ਬੰਦ",
+    "@originalTitleModeOff": {
+        "description": "Option label to show only the localized title"
+    },
+    "goToAlbum": "ਐਲਬਮ 'ਤੇ ਜਾਓ",
+    "@goToAlbum": {
+        "description": "Now Playing menu entry that opens the album of the playing track"
+    },
+    "goToArtist": "ਕਲਾਕਾਰ 'ਤੇ ਜਾਓ",
+    "@goToArtist": {
+        "description": "Now Playing menu entry that opens the artist of the playing track"
+    },
+    "downloadQualityMedium": "ਦਰਮਿਆਨਾ",
+    "@downloadQualityMedium": {
+        "description": "Download quality preset between High and Low, shown before its bitrate, like Medium • 2 Mbps"
+    },
+    "downloadQualityMobile": "ਮੋਬਾਈਲ",
+    "@downloadQualityMobile": {
+        "description": "Download quality preset with the smallest converted file, for phones, shown before its bitrate, like Mobile • 500 kbps"
+    },
+    "themePreviewKeep": "ਰੱਖੋ",
+    "@themePreviewKeep": {
+        "description": "Button in the theme preview bar that picks the theme being previewed"
+    },
+    "readerThemeOriginal": "ਮੂਲ",
+    "@readerThemeOriginal": {
+        "description": "Book reader page color that follows the app light or dark theme"
+    },
+    "readerFontMono": "ਮੋਨੋ",
+    "@readerFontMono": {
+        "description": "Book reader font choice for a monospaced typeface"
+    },
+    "readerFontBook": "ਕਿਤਾਬ",
+    "@readerFontBook": {
+        "description": "Book reader font choice that keeps the book's own fonts, line spacing and alignment"
+    },
+    "homeRowOptions": "ਵਿਕਲਪ",
+    "@homeRowOptions": {
+        "description": "Heading on one row's settings page above its Details and Image Type settings"
+    },
+    "appIconClassic": "ਕਲਾਸਿਕ",
+    "@appIconClassic": {
+        "description": "Name of the default app icon, the logo on black"
+    },
+    "notificationsTitle": "ਸੂਚਨਾਵਾਂ",
+    "@notificationsTitle": {
+        "description": "Title of the notification settings screen and of the entries that open it"
+    },
+    "notificationsLibrarySection": "ਲਾਇਬ੍ਰੇਰੀ",
+    "@notificationsLibrarySection": {
+        "description": "Section header for new media and recording notifications"
+    },
+    "notificationsRecordings": "ਰਿਕਾਰਡਿੰਗਾਂ",
+    "@notificationsRecordings": {
+        "description": "Title of the toggle for Live TV recording notifications"
+    },
+    "notificationsOtherSection": "ਹੋਰ",
+    "@notificationsOtherSection": {
+        "description": "Section header for watch party alerts and other notifications"
+    },
+    "notificationChannelGeneral": "ਆਮ",
+    "@notificationChannelGeneral": {
+        "description": "Android notification channel for test and other server notifications"
+    },
+    "notificationChannelIssues": "ਮੁੱਦੇ",
+    "@notificationChannelIssues": {
+        "description": "Android notification channel for media issue reports"
+    },
+    "notificationChannelRecordings": "ਰਿਕਾਰਡਿੰਗਾਂ",
+    "@notificationChannelRecordings": {
+        "description": "Android notification channel for Live TV recordings"
+    },
+    "avatarPickerPeople": "ਲੋਕ",
+    "@avatarPickerPeople": {
+        "description": "Tab in the avatar picker that shows the avatars of drawn people"
+    },
+    "avatarPickerNow": "ਹੁਣ",
+    "@avatarPickerNow": {
+        "description": "Caption under the current profile picture in the avatar picker, beside the new one"
     }
 }

@@ -334,6 +334,11 @@ SeerrMovieDetails _$SeerrMovieDetailsFromJson(
           ?.map((e) => SeerrWatchRegion.fromJson(e as Map<String, dynamic>))
           .toList() ??
       const [],
+  productionCompanies:
+      (json['productionCompanies'] as List<dynamic>?)
+          ?.map((e) => SeerrStudio.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
 );
 
 Map<String, dynamic> _$SeerrMovieDetailsToJson(SeerrMovieDetails instance) =>
@@ -363,6 +368,7 @@ Map<String, dynamic> _$SeerrMovieDetailsToJson(SeerrMovieDetails instance) =>
       'relatedVideos': instance.relatedVideos,
       'collection': instance.collection,
       'watchProviders': instance.watchProviders,
+      'productionCompanies': instance.productionCompanies,
     };
 
 SeerrTvDetails _$SeerrTvDetailsFromJson(Map<String, dynamic> json) =>
@@ -1312,6 +1318,13 @@ SeerrIssue _$SeerrIssueFromJson(Map<String, dynamic> json) => SeerrIssue(
       const [],
   createdAt: json['createdAt'] as String?,
   updatedAt: json['updatedAt'] as String?,
+  category: json['category'] as String?,
+  dismissed: json['dismissed'] as bool? ?? false,
+  siloScope: json['siloScope'] as String?,
+  reportCount: (json['reportCount'] as num?)?.toInt() ?? 0,
+  commentsClosed: json['commentsClosed'] as bool? ?? false,
+  commentsSharedWithTracker:
+      json['commentsSharedWithTracker'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$SeerrIssueToJson(SeerrIssue instance) =>
@@ -1327,6 +1340,12 @@ Map<String, dynamic> _$SeerrIssueToJson(SeerrIssue instance) =>
       'comments': instance.comments,
       'createdAt': instance.createdAt,
       'updatedAt': instance.updatedAt,
+      'category': instance.category,
+      'dismissed': instance.dismissed,
+      'siloScope': instance.siloScope,
+      'reportCount': instance.reportCount,
+      'commentsClosed': instance.commentsClosed,
+      'commentsSharedWithTracker': instance.commentsSharedWithTracker,
     };
 
 SeerrIssueComment _$SeerrIssueCommentFromJson(Map<String, dynamic> json) =>

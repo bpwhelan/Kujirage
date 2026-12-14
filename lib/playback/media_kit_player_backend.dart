@@ -196,7 +196,8 @@ class MediaKitPlayerBackend extends PlayerBackend
     implements
         SubtitleLoadingBackend,
         SecondarySubtitleBackend,
-        SecondarySubtitleAppearanceBackend {
+        SecondarySubtitleAppearanceBackend,
+        SavedAudioDelay {
   static const Duration _linuxHwdecFirstFrameTimeout = Duration(
     milliseconds: 1500,
   );
@@ -779,7 +780,12 @@ class MediaKitPlayerBackend extends PlayerBackend
     this._onNativeHandleReady,
     this._hwDecodingEnabled,
   ) {
+    final controller = _videoController;
+    if (PlatformDetection.isLinux && controller != null) {
+      hdrOutput.window.bindSurface(controller);
+    }
     _liveStartupObserverReady = _installLiveStartupObserver();
+    unawaited(_installAudioFormatObserver());
     _secondaryControlsReady = _probeSecondaryControls();
     _letterboxHost = _MediaKitLetterboxHost(this);
     _letterboxCropper = MpvLetterboxCropper(
@@ -938,6 +944,8 @@ class MediaKitPlayerBackend extends PlayerBackend
           enableHardwareAcceleration:
               !(PlatformDetection.isIOS &&
                   PlatformDetection.iosMajorVersion >= 26),
+          // Lets the video move onto a Wayland subsurface for native HDR.
+          surfaceOutput: PlatformDetection.supportsNativeHdrWindow,
         ),
       );
     }
@@ -1174,6 +1182,16 @@ class MediaKitPlayerBackend extends PlayerBackend
 
     if (_player.platform is NativePlayer) {
       final native = _player.platform as NativePlayer;
+      // A growing recording's playlist has no end, so FFmpeg would open it
+      // three segments from the newest one instead of at the start.
+      await _nativeCommand(native, [
+        'change-list', 'demuxer-lavf-o', 'remove', 'live_start_index',
+      ]);
+      if (payload['declaredDurationMs'] is num) {
+        await _nativeCommand(native, [
+          'change-list', 'demuxer-lavf-o', 'append', 'live_start_index=0',
+        ]);
+      }
       await _nativeSetProperty(native, 'sid', 'auto');
       await _nativeSetProperty(native, 'secondary-sid', 'no');
       await _nativeSetProperty(native, 'sub-visibility', _lookupCaptionHidden ? 'no' : 'yes');
@@ -1181,6 +1199,8 @@ class MediaKitPlayerBackend extends PlayerBackend
       // which strips ASS styling on desktop, so always turn it back on.
       await _nativeSetProperty(native, 'sub-ass', 'yes');
     }
+    // mpv starts with no delay, so the saved one goes in before the file plays.
+    await _applyAudioDelay();
 
     if (!_ownsPlayback(generation)) return;
 
@@ -1302,10 +1322,11 @@ class MediaKitPlayerBackend extends PlayerBackend
       // check belonged to a window that is gone, and reading the new one
       // mid-handover would tear it down.
       if (!hdrOutput.isEngaged || hdrOutput.window.handle != handle) return;
-      if (await _tryNativeGetProperty(native, 'current-vo') != 'gpu-next') {
-        // mpv would not build gpu-next on the window before the file opened.
-        // Fall back to engaging now that it has, as before.
-        debugPrint('[HDR] gpu-next refused before open; retrying after load');
+      if (await _tryNativeGetProperty(native, 'current-vo') !=
+          _nativeWindowVo) {
+        // mpv would not build its renderer on the window before the file
+        // opened. Fall back to engaging now that it has, as before.
+        debugPrint('[HDR] renderer refused before open; retrying after load');
         await _queueNativeRelease(_standDownNativeWindow);
       }
     }
@@ -1597,6 +1618,9 @@ class MediaKitPlayerBackend extends PlayerBackend
   /// callers can fall back to the session-level status.
   Future<bool?> isCurrentOutputHdr() async {
     if (!hdrOutput.isEngaged) return null;
+    // media_kit tags the surface for the compositor's preferred description
+    // and says what it settled on; there is no display state to ask for.
+    if (PlatformDetection.isLinux) return _videoController?.surfaceHdr.value;
     final native = _player.platform;
     if (native is! NativePlayer) return null;
     final (displayHdr, outputtingHdr) = await _readHdrOutputState(native);
@@ -1676,6 +1700,9 @@ class MediaKitPlayerBackend extends PlayerBackend
     int handle, {
     bool fileLoaded = true,
   }) async {
+    // Linux keeps the render context: no `vo` swap, so the subtitle track and
+    // the options (a custom mpv.conf included) stay as the texture had them.
+    if (PlatformDetection.isLinux) return hdrOutput.window.attach();
     // Swapping the video output tears down mpv's subtitle renderer and drops
     // the active track, so the selection is carried across by hand on every
     // path - re-selecting in the menu would not bring it back.
@@ -1798,6 +1825,8 @@ class MediaKitPlayerBackend extends PlayerBackend
   /// slowly. A display changed behind the app's back is not covered; that
   /// needs watching, which belongs on the runner's position heartbeat.
   void refreshNativeHdrForDisplayState() {
+    // media_kit follows the compositor's preferred description itself.
+    if (PlatformDetection.isLinux) return;
     if (!hdrOutput.isEngaged && !hdrOutput.status.value.isRevisitable) return;
     _scheduleDisplayRenegotiation(const Duration(milliseconds: 1500));
   }
@@ -1907,6 +1936,12 @@ class MediaKitPlayerBackend extends PlayerBackend
   /// points at a window about to be destroyed. The vo swap also drops mpv's
   /// subtitle renderer, so [sid] carries the active track across.
   Future<void> _restoreTexturePath(NativePlayer native, {String? sid}) async {
+    if (PlatformDetection.isLinux) {
+      // The render context and the subtitle renderer stay as they were, and
+      // media_kit puts back the target-* options it set.
+      await hdrOutput.window.detach();
+      return;
+    }
     try {
       await _nativeSetProperty(native, 'wid', '0');
       // Survives the vo swap, so clear it rather than promise passthrough
@@ -2005,6 +2040,12 @@ class MediaKitPlayerBackend extends PlayerBackend
     );
   }
 
+  /// The renderer mpv runs while the native window has it: gpu-next on the
+  /// Windows swapchain, and on Linux the render API it already ran for the
+  /// texture.
+  static String get _nativeWindowVo =>
+      PlatformDetection.isLinux ? 'libmpv' : 'gpu-next';
+
   /// Re-applies a custom mpv.conf so its values win over the renderer's,
   /// except `target-colorspace-hint=yes` on a display not in HDR mode, where
   /// it would wash the picture out.
@@ -2048,6 +2089,11 @@ class MediaKitPlayerBackend extends PlayerBackend
     if (openPaused) {
       return;
     }
+    // The surface renders instead of the texture, so the texture's first
+    // frame never comes and would read as a decoder failure.
+    if (hdrOutput.isEngaged) {
+      return;
+    }
     if (_prefs.get(UserPreferences.customMpvConfEnabled)) {
       return;
     }
@@ -2057,6 +2103,8 @@ class MediaKitPlayerBackend extends PlayerBackend
       );
       return;
     } on TimeoutException {
+      // Engaged while this was waiting.
+      if (hdrOutput.isEngaged) return;
       var hasVideoTrack = _player.state.tracks.video.isNotEmpty;
       if (!hasVideoTrack) {
         try {
@@ -2334,6 +2382,10 @@ class MediaKitPlayerBackend extends PlayerBackend
     }
 
     unawaited(_configureLetterboxCropper());
+    // The player shows a changed saved delay right away, so apply it now too.
+    if (audioDelayBaseSeconds != _appliedAudioDelayBaseSeconds) {
+      unawaited(_applyAudioDelay());
+    }
 
     if (_audioPassthroughApplyInProgress) {
       _audioPassthroughApplyQueued = true;
@@ -2436,6 +2488,9 @@ class MediaKitPlayerBackend extends PlayerBackend
       // An af line replaces the whole chain, so the night filter has to go
       // back on.
       if (replacedAf) await _applyNightMode();
+      // The surface is tagged for the targets media_kit set, and a target-*
+      // line here would have mpv render for different ones.
+      if (PlatformDetection.isLinux) await hdrOutput.window.retarget();
 
       _appliedCustomMpvConfPath = path;
       _appliedCustomMpvConfMtime = stat.modified;
@@ -3540,10 +3595,57 @@ class MediaKitPlayerBackend extends PlayerBackend
     await _player.setVolume(volume.clamp(0, maxVolume));
   }
 
+  /// The delay dialed in for this playback, without the saved default.
+  double _audioDelaySeconds = 0.0;
+
+  /// Whether mpv is sending the current track out as a bitstream, which
+  /// picks the passthrough saved delay over the decoded one.
+  bool _audioIsBitstream = false;
+
+  /// mpv shifts a bitstream through audio-delay just like decoded audio, so
+  /// the same property carries both saved delays.
+  @override
+  double get audioDelayBaseSeconds =>
+      _prefs.get(
+        _audioIsBitstream
+            ? UserPreferences.audioDelayPassthrough
+            : UserPreferences.audioDelayDecoded,
+      ) /
+      1000.0;
+
+  Future<void> _installAudioFormatObserver() async {
+    final native = _player.platform;
+    if (native is! NativePlayer) return;
+    try {
+      final dynamic dyn = native;
+      await dyn.observeProperty('audio-params/format', (String value) async {
+        // mpv reports a bitstream output as an spdif-* format.
+        final bitstream = value.startsWith('spdif');
+        if (bitstream == _audioIsBitstream) return;
+        _audioIsBitstream = bitstream;
+        await _applyAudioDelay();
+      });
+    } catch (_) {
+      // Without the observer the decoded saved delay is used throughout.
+    }
+  }
+
+  /// The saved default last written to mpv, to spot a change in settings.
+  double _appliedAudioDelayBaseSeconds = 0.0;
+
+  Future<void> _applyAudioDelay() async {
+    final native = _player.platform;
+    if (native is! NativePlayer) return;
+    final base = audioDelayBaseSeconds;
+    _appliedAudioDelayBaseSeconds = base;
+    final total = _audioDelaySeconds + base;
+    await _nativeSetProperty(native, 'audio-delay', total.toStringAsFixed(3));
+  }
+
   @override
   Future<void> setAudioDelay(double seconds) async {
-    final native = _player.platform as NativePlayer;
-    await _nativeSetProperty(native, 'audio-delay', seconds.toStringAsFixed(3));
+    _audioDelaySeconds = seconds;
+    await _applyAudioDelay();
   }
 
   @override

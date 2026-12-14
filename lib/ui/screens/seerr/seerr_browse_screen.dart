@@ -21,6 +21,9 @@ import '../../../l10n/app_localizations.dart';
 import '../../util/error_message.dart';
 import '../../widgets/focus/request_initial_focus.dart';
 import '../../widgets/quick_return_wrapper.dart';
+import '../../widgets/seerr/seerr_status_dot.dart';
+import '../../widgets/seerr/seerr_status_pill.dart';
+import '../../widgets/status_pill.dart';
 import '../../widgets/skeleton/skeleton_library_grid.dart';
 import '../../../preference/seerr_preferences.dart';
 
@@ -281,8 +284,6 @@ class _SeerrBrowseScreenState extends State<SeerrBrowseScreen> {
                   final cardExpansion = GetIt.instance<UserPreferences>()
                       .get(UserPreferences.cardFocusExpansion);
                   final resolvedFocusColor = Color(focusColor);
-                    final suppressFocusGlow =
-                      ThemeRegistry.active.borders.focusGlow.isNotEmpty;
                   return MediaCard(
                     title: item.displayTitle,
                     subtitle: _cardSubtitle(item, l10n),
@@ -296,7 +297,6 @@ class _SeerrBrowseScreenState extends State<SeerrBrowseScreen> {
                     seerrStatus: item.mediaInfo?.status,
                     focusColor: resolvedFocusColor,
                     cardFocusExpansion: cardExpansion,
-                    suppressFocusGlow: suppressFocusGlow,
                     onKeyEvent: (_, event) {
                       // On TV, Back on a grid card sends focus up to the alpha
                       // bar's All chip when it's shown. The next Back, now on
@@ -552,10 +552,18 @@ class _MetadataRow extends StatelessWidget {
     }
 
     final status = item.mediaInfo?.status;
-    if (status == 4 || status == 5) {
-      children.add(_statusBadge(l10n.seerrAvailableStatus, AppColorScheme.statusAvailable));
-    } else if (status == 2 || status == 3) {
-      children.add(_statusBadge(l10n.seerrRequestedStatus, _seerrAccent));
+    if (const {
+      SeerrMediaStatus.pending,
+      SeerrMediaStatus.processing,
+      SeerrMediaStatus.partiallyAvailable,
+      SeerrMediaStatus.available,
+    }.contains(status)) {
+      children.add(
+        StatusPill(
+          label: seerrMediaStatusLabel(status, l10n),
+          color: seerrStatusColor(status),
+        ),
+      );
     }
 
     final mt = item.mediaType;
@@ -582,23 +590,6 @@ class _MetadataRow extends StatelessWidget {
     );
   }
 
-  Widget _statusBadge(String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: AppRadius.circular(4),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w900,
-          color: AppColorScheme.onSurface,
-        ),
-      ),
-    );
-  }
 }
 
 class _SeerrFilterChips extends StatelessWidget {

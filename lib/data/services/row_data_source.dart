@@ -15,6 +15,7 @@ import '../models/aggregated_item.dart';
 import '../models/home_row.dart';
 import '../utils/bounded_concurrency.dart';
 import '../utils/latest_media_row_normalizer.dart';
+import '../../util/network_errors.dart';
 import '../../util/parental_filter.dart';
 import '../../util/server_section_title.dart';
 import '../utils/aggregated_item_sort.dart';
@@ -29,7 +30,6 @@ import '../repositories/seerr_repository.dart';
 import '../repositories/user_views_repository.dart';
 import 'library_scope_service.dart';
 import '../../preference/seerr_preferences.dart';
-import '../viewmodels/seerr_discover_view_model.dart';
 import '../viewmodels/live_tv_guide_view_model.dart';
 import 'custom_external_lists_service.dart';
 import 'plugin_sync_service.dart';
@@ -73,7 +73,8 @@ class RowDataSource {
   static const _genreArtworkConcurrency = 6;
 
   static const _fields =
-      'DateCreated,Type,UserData,Overview,Genres,CommunityRating,CriticRating,'
+      'DateCreated,DateLastMediaAdded,Type,UserData,Overview,Genres,'
+      'CommunityRating,CriticRating,'
       'OfficialRating,RunTimeTicks,ProductionYear,SeriesName,'
       'ParentIndexNumber,IndexNumber,Status,ImageTags,BackdropImageTags,'
       'ParentBackdropItemId,ParentBackdropImageTags,ParentThumbItemId,'
@@ -173,8 +174,8 @@ class RowDataSource {
   /// A rejected request is worth one more try without the optional fields,
   /// since a server that has no name for one of them turns the whole call down
   /// rather than ignoring it.
-  static bool _shouldRetryWithoutFields(int statusCode) =>
-      statusCode == 400 || statusCode >= 500;
+  static bool _shouldRetryWithoutFields(DioException e) =>
+      e.response?.statusCode == 400 || worthLighterRetry(e);
 
   Future<bool> hasLiveTvChannels() async {
     final response = await _client.liveTvApi.getChannels(
@@ -344,7 +345,7 @@ class RowDataSource {
         return (
           response: retryResponse,
           raw: retryRaw,
-          items: await withSeriesUserData(
+          items: await withSeriesDetails(
             normalize(retryRaw, wanted > _maxItems ? _maxItems : wanted),
             (_) => _client.itemsApi,
           ),
@@ -355,7 +356,7 @@ class RowDataSource {
     return (
       response: response,
       raw: raw,
-      items: await withSeriesUserData(items, (_) => _client.itemsApi),
+      items: await withSeriesDetails(items, (_) => _client.itemsApi),
       fetchLimit: fetchLimit,
     );
   }
@@ -466,13 +467,24 @@ class RowDataSource {
     );
   }
 
-  /// Latest items of [includeItemTypes] across every library, used to feed the
-  /// Android TV launcher channel rows where a single per library row does not
-  /// make sense.
+  LibraryScopeService? _ownLibraryScope;
+
+  /// The app's library scope, or one for this client in a background isolate,
+  /// which never registers it.
+  LibraryScopeService get _libraryScope =>
+      GetIt.instance.isRegistered<LibraryScopeService>()
+          ? GetIt.instance<LibraryScopeService>()
+          : _ownLibraryScope ??= LibraryScopeService(
+              _client,
+              UserViewsRepository(_client),
+            );
+
+  /// Latest items of [includeItemTypes] for launcher rows and widgets.
   Future<List<AggregatedItem>> loadLatestByType(
     String serverId,
     List<String> includeItemTypes, {
     int limit = _defaultLimit,
+    bool respectLibraryVisibility = false,
   }) async {
     final isTv =
         includeItemTypes.contains('Series') ||
@@ -484,14 +496,25 @@ class RowDataSource {
       maxLimit: _maxItems,
       hideWatched: hideWatched,
     );
-    final response = await _client.itemsApi.getLatestItems(
-      includeItemTypes: includeItemTypes,
-      limit: fetchLimit,
-      fields: _fields,
-      enableImageTypes: _imageTypes,
-      imageTypeLimit: _imageTypeLimit,
-    );
-    final items = _parseItems(response, serverId);
+    Future<Map<String, dynamic>> fetch(String? parentId) =>
+        _client.itemsApi.getLatestItems(
+          parentId: parentId,
+          includeItemTypes: includeItemTypes,
+          limit: fetchLimit,
+          fields: _fields,
+          enableImageTypes: _imageTypes,
+          imageTypeLimit: _imageTypeLimit,
+        );
+    final parentIds = respectLibraryVisibility
+        ? await _libraryScope.latestLibraryIds(includeItemTypes)
+        : null;
+    final responses = parentIds == null
+        ? [await fetch(null)]
+        : await mapBounded(parentIds, 3, fetch);
+    final items = mergeNewestFirst([
+      for (final response in responses)
+        if (response != null) _parseItems(response, serverId),
+    ], latestAddedDate);
     if (isTv) {
       return normalizeLatestMediaItems(
         items,
@@ -507,7 +530,7 @@ class RowDataSource {
         hideWatched: true,
       );
     }
-    return items;
+    return parentIds == null ? items : items.take(limit).toList();
   }
 
   /// Recently released items of [includeItemTypes] across every library, the
@@ -760,7 +783,7 @@ class RowDataSource {
     } on DioException catch (e) {
       final statusCode = e.response?.statusCode ?? 0;
       _recordIfAccessDenied(statusCode, parentId);
-      if (!_shouldRetryWithoutFields(statusCode)) rethrow;
+      if (!_shouldRetryWithoutFields(e)) rethrow;
       response = await _client.itemsApi.getGenres(
         parentId: parentId,
         sortBy: sortBy,
@@ -833,7 +856,7 @@ class RowDataSource {
       } on DioException catch (e) {
         final statusCode = e.response?.statusCode ?? 0;
         _recordIfAccessDenied(statusCode, parentId);
-        if (!_shouldRetryWithoutFields(statusCode)) rethrow;
+        if (!_shouldRetryWithoutFields(e)) rethrow;
         return _client.itemsApi.getStudios(
           parentId: parentId,
           userId: _client.userId,
@@ -1816,8 +1839,7 @@ class RowDataSource {
               includeItemTypes: browseItemTypes,
             );
           } on DioException catch (e) {
-            final statusCode = e.response?.statusCode ?? 0;
-            if (statusCode < 500) rethrow;
+            if (!worthLighterRetry(e)) rethrow;
             response = await _client.itemsApi.getGenres(
               sortBy: sortBy,
               sortOrder: genresSortOrder,
@@ -2125,7 +2147,7 @@ class RowDataSource {
     } on DioException catch (e) {
       final statusCode = e.response?.statusCode ?? 0;
       _recordIfAccessDenied(statusCode, parentId);
-      if (statusCode < 500) rethrow;
+      if (!worthLighterRetry(e)) rethrow;
 
       final fallbackSort = (sortBy ?? '').toLowerCase().contains('isfolder')
           ? 'SortName'
@@ -2193,8 +2215,7 @@ class RowDataSource {
           .timeout(const Duration(seconds: 6));
       return response;
     } on DioException catch (e) {
-      final statusCode = e.response?.statusCode ?? 0;
-      if (statusCode < 500) rethrow;
+      if (!worthLighterRetry(e)) rethrow;
       final response = await _client.itemsApi.getResumeItems(
         parentId: parentId,
         includeItemTypes: includeItemTypes,
@@ -2244,8 +2265,7 @@ class RowDataSource {
           .timeout(const Duration(seconds: 6));
       return response;
     } on DioException catch (e) {
-      final statusCode = e.response?.statusCode ?? 0;
-      if (statusCode < 500) rethrow;
+      if (!worthLighterRetry(e)) rethrow;
       final response = await _client.itemsApi.getNextUp(
         parentId: parentId,
         startIndex: startIndex,
@@ -2355,8 +2375,7 @@ class RowDataSource {
       );
       return response;
     } on DioException catch (e) {
-      final statusCode = e.response?.statusCode ?? 0;
-      if (statusCode < 500) rethrow;
+      if (!worthLighterRetry(e)) rethrow;
       final response = await _client.itemsApi.getLatestItems(
         parentId: parentId,
         limit: limit,
@@ -2406,8 +2425,7 @@ class RowDataSource {
       );
       return response;
     } on DioException catch (e) {
-      final statusCode = e.response?.statusCode ?? 0;
-      if (statusCode < 500) rethrow;
+      if (!worthLighterRetry(e)) rethrow;
       final response = await _client.itemsApi.getRecentlyReleasedItems(
         parentId: parentId,
         limit: limit,
@@ -2688,8 +2706,7 @@ class RowDataSource {
     try {
       library = switch (_client.serverType) {
         ServerType.emby => await _matchOnEmby(wanted),
-        ServerType.jellyfin => await _matchOnJellyfin(wanted),
-        // Plex lists its items without their Guids, so it has no provider ids to match on.
+        ServerType.jellyfin || ServerType.plex => await _matchThroughIndex(wanted),
         _ => const {},
       };
     } catch (e) {
@@ -2767,9 +2784,9 @@ class RowDataSource {
         ),
       );
 
-  /// Jellyfin ignores a provider id filter and answers with the whole
-  /// library, so the titles are found in an index of it and fetched by id.
-  Future<Map<String, Map<String, dynamic>>> _matchOnJellyfin(Set<String> keys) async {
+  /// Jellyfin ignores a provider id filter and Plex has none, so the titles
+  /// are found in an index of the library and fetched by id.
+  Future<Map<String, Map<String, dynamic>>> _matchThroughIndex(Set<String> keys) async {
     final index = await _libraryIndexFor();
     final ids = {for (final key in keys) ?index[key]};
     return _libraryItemsByKey(
@@ -3634,13 +3651,7 @@ class RowDataSource {
 
               final filtered = page.results.where((item) {
                 if (item.isBlacklisted) return false;
-                if (blockNsfw) {
-                  if (item.adult) return false;
-                  final text = '${item.displayTitle} ${item.overview ?? ''}';
-                  if (SeerrDiscoverViewModel.nsfwPatterns.any((p) => p.hasMatch(text))) {
-                    return false;
-                  }
-                }
+                if (blockNsfw && item.isNsfw) return false;
                 return true;
               }).toList();
 

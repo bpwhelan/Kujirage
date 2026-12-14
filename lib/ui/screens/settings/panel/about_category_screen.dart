@@ -166,7 +166,7 @@ class _CheckForUpdatesTileState extends State<_CheckForUpdatesTile> {
             )
           : const Icon(Icons.system_update_alt),
       title: Text(l10n.settingsCheckForUpdates),
-      subtitle: Text(l10n.settingsCheckForUpdatesSubtitle),
+      subtitle: Text(KujirageStrings.checkForUpdatesSubtitle(l10n)),
       onTap: _checking ? null : _check,
     );
   }

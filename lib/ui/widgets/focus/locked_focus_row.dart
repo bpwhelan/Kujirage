@@ -133,7 +133,7 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
     _scrollController = widget.controller ?? ScrollController();
     _ownsScrollController = widget.controller == null;
     _focusedIndex = HubFocusMemory.getForHub(widget.hubKey, widget.items.length);
-    widget.glide?.jumpTo(_focusedIndex);
+    widget.glide?.reset(_focusedIndex);
     _syncItemKeys();
     _focusNode.addListener(_onRowFocusChange);
   }
@@ -159,8 +159,9 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
     }
     if (widget.glide != oldWidget.glide) {
       widget.glide
-        ?..jumpTo(_focusedIndex)
+        ?..reset(_focusedIndex)
         ..active = _hasRowFocus;
+      _runGlide();
     }
     // Identities can move on a same-length refresh, so the keys follow the
     // list rather than its length.
@@ -232,6 +233,21 @@ class LockedFocusRowState<T> extends State<LockedFocusRow<T>>
     _setFocusedIndex(clamped);
     _focusNode.requestFocus();
     _scrollToIndex(clamped);
+  }
+
+  /// Takes up and shows the card the row's memory holds without taking focus,
+  /// since focus only scrolls the row once it arrives. A row with focus keeps
+  /// its own place.
+  void showFromMemory() {
+    if (_hasRowFocus || widget.items.isEmpty) return;
+    final idx = HubFocusMemory.getForHub(widget.hubKey, widget.items.length);
+    widget.glide?.jumpTo(idx);
+    _focusedIndex = idx;
+    scrollListToOffset(
+      _scrollController,
+      _offsetOf(idx) + widget.leadingPadding,
+      animate: false,
+    );
   }
 
   void requestFocusFromMemory() {

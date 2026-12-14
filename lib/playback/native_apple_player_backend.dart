@@ -182,8 +182,8 @@ class NativeApplePlayerBackend
   bool get isPlayerPresented => _playerPresented && !_audioOnly;
 
   /// Whether the video covers the screen now: presented and not suspended
-  /// for the guide. Anything Flutter draws is then hidden behind it, so a
-  /// message for the viewer belongs in [showMessage].
+  /// for the guide or a recording dialog. Anything Flutter draws is then
+  /// hidden behind it, so a message for the viewer belongs in [showMessage].
   bool get isPlayerOnScreen => isPlayerPresented && !_suspended;
 
   Future<void> sendRemoteNavigation(String command) =>
@@ -264,6 +264,7 @@ class NativeApplePlayerBackend
       case 'partyLeave':
       case 'partyEnd':
       case 'openEpisodes':
+      case 'openQueue':
       case 'selectEpisodesSeason':
       case 'selectEpisode':
       case 'episodesClosed':
@@ -481,6 +482,7 @@ class NativeApplePlayerBackend
       'loudnessTargetLufs': int.tryParse(
         _prefs.get(UserPreferences.loudnessTargetLufs),
       ),
+      'atmosSpeakerLayout': _prefs.get(UserPreferences.atmosSpeakerLayout),
       'forwardBufferSegments': aetherForwardBufferSegments(
         _prefs.get(UserPreferences.bufferAhead),
       ),
@@ -717,6 +719,7 @@ class NativeApplePlayerBackend
     List<Map<String, dynamic>> streamStats = const [],
     List<String>? osdButtons,
     bool canBrowseEpisodes = false,
+    bool canBrowseQueue = false,
     bool? transportDocked,
   }) async {
     await _invoke<void>('setUiMetadata', {
@@ -759,6 +762,7 @@ class NativeApplePlayerBackend
       // than as everything switched off.
       'osdButtons': ?osdButtons,
       'canBrowseEpisodes': canBrowseEpisodes,
+      'canBrowseQueue': canBrowseQueue,
       // Only iOS reads it. The television always docks the transport.
       'transportDocked': ?transportDocked,
       // Only iOS reads these, the touch screen's swipes.

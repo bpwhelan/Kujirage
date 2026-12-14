@@ -5,6 +5,7 @@ import 'package:moonfin_design/moonfin_design.dart';
 
 import '../../util/focus/dpad_keys.dart';
 import '../../util/idiom/glass_capability.dart';
+import '../theme/focus_foreground.dart';
 import 'focus/glass_focus_halo.dart';
 import 'scroll_edge_arrows.dart';
 
@@ -57,6 +58,10 @@ class SlidingPillTabs extends StatefulWidget {
   /// Right D-pad from the last segment, to a control beside the strip.
   final VoidCallback? onExitRight;
 
+  /// Select or a tap on the segment that's already selected. Without it,
+  /// Select goes on to whatever holds the strip.
+  final VoidCallback? onSelectCurrent;
+
   /// Where the strip sits once it has hugged its content. Search lines it up
   /// under the field on the left, a panel centres it over its list.
   final Alignment alignment;
@@ -70,6 +75,7 @@ class SlidingPillTabs extends StatefulWidget {
     this.onVerticalNavigation,
     this.onExitLeft,
     this.onExitRight,
+    this.onSelectCurrent,
     this.alignment = Alignment.centerLeft,
   });
 
@@ -260,6 +266,12 @@ class _SlidingPillTabsState extends State<SlidingPillTabs> {
     }
     final key = event.logicalKey;
     final index = widget.selectedIndex;
+    if (isActivateKey(event)) {
+      final onSelectCurrent = widget.onSelectCurrent;
+      if (onSelectCurrent == null) return KeyEventResult.ignored;
+      onSelectCurrent();
+      return KeyEventResult.handled;
+    }
     if (key.isLeftKey || key.isRightKey) {
       final isRtl = Directionality.of(context) == TextDirection.rtl;
       final movesToNextIndex = key.isRightKey != isRtl;
@@ -348,11 +360,12 @@ class _SlidingPillTabsState extends State<SlidingPillTabs> {
     final glass = GlassCapability.glassLookActive;
     final jelly = glass && GlassSettings.usePackageRenderer;
     final onSurface = AppColorScheme.onSurface;
-    final accent = AppColorScheme.accent;
     final selectedIndex = widget.selectedIndex;
 
-    final thumbColor = glass ? onSurface.withValues(alpha: 0.22) : accent;
-    final selectedTextColor = glass ? onSurface : AppColorScheme.onAccent;
+    final thumbColor = glass
+        ? onSurface.withValues(alpha: 0.22)
+        : AppColorScheme.buttonActive;
+    final selectedTextColor = glass ? onSurface : inkOnButtonActive();
 
     // The thumb only renders once segments are measured, so its first frame is
     // already at the right geometry. Later selection changes animate from
@@ -366,7 +379,14 @@ class _SlidingPillTabsState extends State<SlidingPillTabs> {
           GestureDetector(
             key: _segmentKeys[i],
             behavior: HitTestBehavior.opaque,
-            onTap: () => widget.onChanged(i),
+            onTap: () {
+              final onSelectCurrent = widget.onSelectCurrent;
+              if (i == widget.selectedIndex && onSelectCurrent != null) {
+                onSelectCurrent();
+              } else {
+                widget.onChanged(i);
+              }
+            },
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: 15,

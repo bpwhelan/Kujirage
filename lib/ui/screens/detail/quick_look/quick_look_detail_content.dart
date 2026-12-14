@@ -12,8 +12,8 @@ import '../../../../preference/detail_section_layout.dart';
 import '../../../../preference/user_preferences.dart';
 import '../../../../util/platform_detection.dart';
 import '../../../navigation/destinations.dart';
+import '../../../widgets/baked_gradient.dart';
 import '../../../widgets/focus/focusable_button.dart';
-import '../../../widgets/fullscreen_backdrop_switcher.dart';
 import '../../../widgets/live_tv/incomplete_recording.dart';
 import '../../../widgets/rating_display.dart';
 import '../../../widgets/scroll_edge_arrows.dart';
@@ -21,10 +21,12 @@ import '../../../widgets/seerr/seerr_item_status.dart';
 import '../../../widgets/seerr/seerr_request_dialog.dart';
 import '../../../widgets/seerr/seerr_status_dot.dart';
 import '../../../widgets/seerr/seerr_streaming_row.dart';
+import '../detail_backdrop.dart';
 import '../detail_layout_metrics.dart';
 import '../detail_page.dart';
 import '../item_detail_screen.dart';
 import '../../../../util/original_title.dart';
+import '../../../../util/overview_text.dart';
 
 /// How wide the drawer runs down the right of a TV or a wide screen, which is
 /// as much as Play, four circles and the ellipsis need.
@@ -235,6 +237,7 @@ class _QuickLookDetailContentState extends State<QuickLookDetailContent>
       labels: false,
     );
     final overview = overviewText(item);
+    final tagline = detailTagline(item, sections);
     final facts = item.type == 'Series'
         ? null
         : _facts(item, sections, l10n, landscape);
@@ -257,6 +260,7 @@ class _QuickLookDetailContentState extends State<QuickLookDetailContent>
             item,
             widget.selectedMediaSourceId,
           ),
+          episodes: _vm.episodes,
           upcomingEpisode: _vm.upcomingEpisode,
           seerrStatus: seerrItemStatus(_vm),
         ),
@@ -277,8 +281,20 @@ class _QuickLookDetailContentState extends State<QuickLookDetailContent>
           const SizedBox(height: 16),
           _actions(landscape),
           ..._progress(item, l10n, landscape),
-          if (overview != null) ...[
+          if (tagline != null) ...[
             const SizedBox(height: 12),
+            Text(
+              tagline,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: muted,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+          if (overview != null) ...[
+            SizedBox(height: tagline != null ? 6 : 12),
             Text(
               overview,
               maxLines: 3,
@@ -293,7 +309,7 @@ class _QuickLookDetailContentState extends State<QuickLookDetailContent>
           ],
           if (seasons != null) ...[const SizedBox(height: 14), seasons.child],
           for (final row in collection) ...[
-            const SizedBox(height: 14),
+            SizedBox(height: detailRowGap(landscape: landscape)),
             revealed(row.child),
           ],
           if (facts != null) ...[const SizedBox(height: 14), facts],
@@ -362,19 +378,19 @@ class _QuickLookDetailContentState extends State<QuickLookDetailContent>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  FullscreenBackdropSwitcher(
-                    imageUrl: url,
+                  DetailBackdropImage(
+                    url: url,
+                    prefs: widget.prefs,
                     duration: const Duration(milliseconds: 250),
                     alignment: const Alignment(0, -0.4),
+                    fit: false,
                   ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [_surface.withValues(alpha: 0), _surface],
-                        stops: const [0.4, 1],
-                      ),
+                  BakedGradient(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [_surface.withValues(alpha: 0), _surface],
+                      stops: const [0.4, 1],
                     ),
                   ),
                 ],
@@ -527,6 +543,7 @@ class _QuickLookDetailContentState extends State<QuickLookDetailContent>
       fullWidthPrimary: !landscape,
       overflowAsMenu: true,
       maxVisibleButtonsOverride: prefLimit > 0 ? math.min(prefLimit + 1, 6) : 6,
+      capsAll: true,
       actionsExpanded: widget.actionsExpanded,
       onActionsExpandedChanged: widget.onActionsExpandedChanged,
       omitTrackButtons: true,
@@ -567,14 +584,17 @@ class _QuickLookDetailContentState extends State<QuickLookDetailContent>
         backgroundColor: AppColorScheme.onBackground.withValues(alpha: 0.15),
       ),
     );
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: AppColorScheme.onBackground.withValues(alpha: 0.75),
+    );
     final label = Text(
       line.label,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-        color: AppColorScheme.onBackground.withValues(alpha: 0.75),
-      ),
+      style: style,
     );
+    final next = item.type == 'Series' ? _vm.nextUp : null;
+    final description = next == null ? null : overviewText(next);
     return [
       const SizedBox(height: 12),
       Row(
@@ -584,6 +604,15 @@ class _QuickLookDetailContentState extends State<QuickLookDetailContent>
           landscape ? Flexible(child: label) : label,
         ],
       ),
+      if (description != null) ...[
+        const SizedBox(height: 6),
+        Text(
+          description,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        ),
+      ],
     ];
   }
 
@@ -608,13 +637,7 @@ class _QuickLookDetailContentState extends State<QuickLookDetailContent>
         focusNode: index == 0 ? node : null,
         onPressed: () {
           if (seerr != null) {
-            showSeerrRequestDialog(
-              context: context,
-              vm: seerr,
-              is4k: false,
-              qualityToggle: true,
-              season: number > 0 ? number : null,
-            );
+            showSeerrSeasonRequestDialog(context, seerr, number);
           } else {
             context.push(
               Destinations.item(

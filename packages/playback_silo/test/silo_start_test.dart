@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:playback_core/playback_core.dart';
 import 'package:playback_silo/playback_silo.dart';
+import 'package:server_silo/server_silo.dart' show siloSubtitleSyncKey;
 import 'package:test/test.dart';
 
 import 'silo_contract.dart';
@@ -143,6 +144,7 @@ void main() {
       ).resolve({'Id': _film, 'Type': 'Movie'}, deviceProfile: _profile);
       expect(server.requests.map((r) => r.uri.path), [
         '/api/v2/catalog/items/$_film',
+        '/api/v2/subtitles/4598',
         capabilitiesPath,
         startPath,
       ]);
@@ -187,7 +189,18 @@ void main() {
       // The file's streams in Moonfin's numbering. Silo's audio track 0 is
       // Moonfin's stream 1.
       final sources = (item['MediaSources'] as List).cast<Map>();
-      expect(result.mediaStreams, sources.first['MediaStreams']);
+      expect(
+        [
+          for (final s in result.mediaStreams)
+            Map.of(s)..remove(siloSubtitleSyncKey),
+        ],
+        sources.first['MediaStreams'],
+      );
+      // The sidecars carry the key Silo's subtitle sync names them by.
+      expect(
+        result.mediaStreams.map((s) => s[siloSubtitleSyncKey]).nonNulls,
+        unorderedEquals(['external-1f0e', 'external-9a2c']),
+      );
       expect(result.selectedAudioStreamIndex, 1);
     });
 

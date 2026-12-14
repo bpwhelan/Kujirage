@@ -1,10 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:moonfin/data/services/plugin_sync_service.dart';
 import 'package:moonfin/preference/detail_section_layout.dart';
 import 'package:moonfin/preference/preference_constants.dart';
+import 'package:moonfin/preference/user_preferences.dart';
+import 'package:moonfin/ui/screens/detail/layout/detail_layout.dart';
 import 'package:moonfin/util/platform_detection.dart';
+import 'package:moonfin_design/moonfin_design.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _PluginSync extends Mock implements PluginSyncService {}
 
@@ -65,8 +70,14 @@ void main() {
 
     expect(
       minimalist,
-      containsAll(spotlight.difference({DetailSection.playlistOrder})),
+      containsAll(
+        spotlight.difference({
+          DetailSection.playlistOrder,
+          DetailSection.seerrCollection,
+        }),
+      ),
     );
+    expect(minimalist, isNot(contains(DetailSection.seerrCollection)));
     expect(minimalist, contains(DetailSection.logo));
     expect(minimalist, isNot(contains(DetailSection.poster)));
   });
@@ -88,6 +99,13 @@ void main() {
     expect(
       DetailSection.playlistOrder.isAvailableIn(DetailScreenStyle.modern),
       isTrue,
+    );
+  });
+
+  test('Minimalist and Frost draw parent collections directly', () {
+    expect(
+      DetailSection.collections.styles,
+      containsAll([DetailScreenStyle.minimalist, DetailScreenStyle.frost]),
     );
   });
 
@@ -134,5 +152,36 @@ void main() {
       const DetailSectionVisibility({'a', 'b'}),
       const DetailSectionVisibility({'b', 'a'}),
     );
+  });
+
+  test('a tree on still offers Lyrics when Classic is picked', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final store = PreferenceStore();
+    await store.init();
+    final prefs = UserPreferences(store);
+    await prefs.set(UserPreferences.themeScreenLayouts, true);
+    await prefs.set(
+      UserPreferences.detailScreenStyle,
+      DetailScreenStyle.classic,
+    );
+    ThemeRegistry.setActiveSpec(
+      ThemeSpec.fromJson({
+        ...ThemeRegistry.resolveById(ThemeRegistry.moonfinId).toStoredJson(),
+        'screens': {
+          'details': {
+            'global': {
+              'type': 'column',
+              'children': ['actions'],
+            },
+          },
+        },
+      }),
+    );
+    addTearDown(() => ThemeRegistry.setActiveById(ThemeRegistry.moonfinId));
+
+    // The tree's settings follow Stage, which doesn't draw Lyrics, but the
+    // picked Classic style does.
+    expect(detailSectionOffered(DetailSection.lyrics, prefs), isTrue);
   });
 }

@@ -54,6 +54,29 @@ class AggregatedItem {
   int? get indexNumber => _toInt(rawData['IndexNumber']);
   int? get parentIndexNumber => _toInt(rawData['ParentIndexNumber']);
 
+  /// The last episode a multi-episode file covers (2 for an E01-E02 file);
+  /// null for a single episode.
+  int? get indexNumberEnd {
+    final start = indexNumber;
+    final end = _toInt(rawData['IndexNumberEnd']);
+    return start != null && end != null && end > start ? end : null;
+  }
+
+  /// The episode number as shown: "5", or "5-6" for a multi-episode file.
+  String? get episodeNumberText {
+    final start = indexNumber;
+    if (start == null) return null;
+    final end = indexNumberEnd;
+    return end == null ? '$start' : '$start-$end';
+  }
+
+  /// "S2:E5", or "S2:E5-6" for a multi-episode file; null without both numbers.
+  String? get seasonEpisodeCode {
+    final season = parentIndexNumber;
+    final episode = episodeNumberText;
+    return season != null && episode != null ? 'S$season:E$episode' : null;
+  }
+
   static int? _toInt(dynamic value) {
     if (value is int) return value;
     if (value is num) return value.toInt();
@@ -150,13 +173,8 @@ class AggregatedItem {
       return customSubtitle;
     }
     if (type == 'Episode') {
-      final s = parentIndexNumber;
-      final e = indexNumber;
       final series = seriesName?.trim();
-      final episodeInfo = switch ((s, e)) {
-        (final season?, final episode?) => 'S$season:E$episode',
-        _ => null,
-      };
+      final episodeInfo = seasonEpisodeCode;
 
       if (episodeInfo != null && series != null && series.isNotEmpty) {
         return '$episodeInfo - $series';
@@ -236,6 +254,32 @@ class AggregatedItem {
   int? get recursiveItemCount => _toInt(rawData['RecursiveItemCount']);
   List<Map<String, dynamic>> get albumArtists =>
       _toListOfMaps(rawData['AlbumArtists']);
+
+  /// The album a track can link to, or null when the server sent no id.
+  String? get albumLinkId => _linkId(rawData['AlbumId']);
+
+  /// The artists a track can link to, each once. The track's own artists
+  /// come first, then its album artists, and entries without an id are
+  /// left out.
+  List<({String id, String name})> get artistLinks {
+    final seen = <String>{};
+    return [
+      for (final entry in [
+        ..._toListOfMaps(rawData['ArtistItems']),
+        ...albumArtists,
+      ])
+        if ((_linkId(entry['Id']), entry['Name'])
+            case (final String id, final String name)
+            when name.isNotEmpty && seen.add(id))
+          (id: id, name: name),
+    ];
+  }
+
+  // Mappers that interpolate a missing id produce the string "null".
+  static String? _linkId(Object? value) {
+    final id = value?.toString();
+    return id == null || id.isEmpty || id == 'null' ? null : id;
+  }
 
   Map<String, String> get providerIds {
     final ids = rawData['ProviderIds'] as Map?;
@@ -415,18 +459,6 @@ class AggregatedItem {
     return null;
   }
 
-  String? get hdrType {
-    for (final stream in mediaStreams) {
-      if (stream['Type'] == 'Video') {
-        final rangeType = stream['VideoRangeType'] as String?;
-        if (rangeType != null && rangeType != 'SDR') return rangeType;
-        final range = stream['VideoRange'] as String?;
-        if (range != null && range != 'SDR') return range;
-      }
-    }
-    return null;
-  }
-
   Map<String, dynamic>? get _defaultAudioStream {
     Map<String, dynamic>? first;
     for (final stream in mediaStreams) {
@@ -485,38 +517,12 @@ class AggregatedItem {
     return _losslessCodecs.contains(codec);
   }
 
-  String? endsAt({bool use24Hour = false}) {
-    final ticks = runTimeTicks;
-    if (ticks == null) return null;
-    final remaining = runtime!;
-    final percentage = playedPercentage;
-    final Duration left;
-    if (percentage != null && percentage > 0) {
-      left = Duration(
-        microseconds: (remaining.inMicroseconds * (1.0 - percentage / 100.0))
-            .round(),
-      );
-    } else {
-      left = remaining;
-    }
-    final end = DateTime.now().add(left);
-    final hour = end.hour;
-    final minute = end.minute.toString().padLeft(2, '0');
-    if (use24Hour) {
-      return '${hour.toString().padLeft(2, '0')}:$minute';
-    }
-    final amPm = hour >= 12 ? 'PM' : 'AM';
-    final h12 = hour > 12 ? hour - 12 : (hour == 0 ? 12 : hour);
-    return '$h12:$minute $amPm';
-  }
-
   String get displayTitle {
     if (type == 'Episode') {
       final series = seriesName ?? '';
-      final s = parentIndexNumber;
-      final e = indexNumber;
-      if (series.isNotEmpty && s != null && e != null) {
-        return '$series - S$s:E$e - $name';
+      final code = seasonEpisodeCode;
+      if (series.isNotEmpty && code != null) {
+        return '$series - $code - $name';
       }
     }
     return name;

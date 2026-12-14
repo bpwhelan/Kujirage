@@ -1,7 +1,7 @@
 name: moonfin
 description: "Moonfin - Jellyfin & Emby media client for mobile, tablet, and desktop"
 publish_to: 'none'
-version: 3.2.1+30000175
+version: 3.2.2+30000176
 
 moonfin:
   beta: false
@@ -37,6 +37,8 @@ dependencies:
 
   # Local Storage
   shared_preferences: ^2.5.5
+  # Direct because the theme preview swaps in its in-memory store.
+  shared_preferences_platform_interface: ^2.4.1
   flutter_secure_storage: ^10.0.0
   path: ^1.9.1
   path_provider: ^2.1.5
@@ -133,8 +135,6 @@ dependencies:
     path: packages/server_plex
   server_silo:
     path: packages/server_silo
-  server_audiobookshelf:
-    path: packages/server_audiobookshelf
   playback_core:
     path: packages/playback_core
   playback_jellyfin:
@@ -145,8 +145,6 @@ dependencies:
     path: packages/playback_plex
   playback_silo:
     path: packages/playback_silo
-  playback_audiobookshelf:
-    path: packages/playback_audiobookshelf
   moonfin_design:
     path: packages/design
   jellyfin_preference:
@@ -239,7 +237,7 @@ dependency_overrides:
     git:
       url: https://github.com/RadicalMuffinMan/media-kit.git
       path: libs/windows/media_kit_libs_windows_video
-      ref: d739f693073a816f7d13afef1e3261aee7c46d9f
+      ref: 12edf07e83d26669771adf36acb6a32012dd4c6c
   # Vendored 0.6.0 with a Windows texture_bridge.cc fix for scroll/resize and
   # tab-switch crashes (null-visual guard + WGC Recreate moved off the
   # capture-thread mutex), and an exit crash fix in in_app_webview_manager.cpp
@@ -270,12 +268,16 @@ dependency_overrides:
   background_downloader:
     git:
       url: https://github.com/RadicalMuffinMan/background_downloader.git
-      ref: e4d6fe85387195b972ff9d79a907d540f294b4e7
+      ref: 12e2b8421b3ea7f8000045ccb29992aebbbf32a1
   # Fork of 2.0.1 carrying a Linux renderer fix: an EGLImage that NVIDIA leaves
   # idle under Wayland stops presenting, so a long gap between mpv frames
   # rebuilds the texture, and frame notifications move onto the main thread.
   # It also keeps a size set with setSize when a video with new dimensions
-  # loads, which the desktop texture cap relies on.
+  # loads, which the desktop texture cap relies on. On Windows it draws texture
+  # video through libmpv 0.42's D3D11 render API instead of ANGLE, so it needs
+  # the 0.42 headers from the libs fork above. On Linux it adds an opt-in
+  # Wayland subsurface output that can carry HDR, so the Linux build also needs
+  # the wayland-client, wayland-egl, egl and wayland-scanner dev packages.
   # The pinned commit sits ahead of the published release, so it also carries
   # unreleased upstream work on the Apple and Dart sides. Re-check those builds
   # when moving the ref, and drop this once the fixes reach a published version.
@@ -283,7 +285,7 @@ dependency_overrides:
     git:
       url: https://github.com/RadicalMuffinMan/media-kit.git
       path: media_kit_video
-      ref: d739f693073a816f7d13afef1e3261aee7c46d9f
+      ref: 12edf07e83d26669771adf36acb6a32012dd4c6c
   synchronized: 3.3.1
   wakelock_plus: 1.5.2
   screen_brightness_android: 2.1.3
@@ -305,6 +307,7 @@ flutter:
     - assets/images/
     - assets/icons/
     - assets/icons/ratings/
+    - assets/icons/app_icons/
     # Country flags for poster labels, from flag-icons (MIT, see the LICENSE beside them).
     - assets/icons/flags/
     - assets/icons/social/

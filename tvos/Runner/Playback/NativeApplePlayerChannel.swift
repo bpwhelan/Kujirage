@@ -453,6 +453,9 @@ final class NativeApplePlayerChannel: NSObject, FlutterStreamHandler {
         vc.onEpisodesClosed = { [weak self] in
             self?.send(["event": "episodesClosed"])
         }
+        vc.onOpenQueue = { [weak self] in
+            self?.send(["event": "openQueue"])
+        }
         vc.onPartyAction = { [weak self] action in
             self?.send(action)
         }
@@ -693,6 +696,8 @@ final class NativeApplePlayerChannel: NSObject, FlutterStreamHandler {
                 nightMode: (args["nightMode"] as? Bool) ?? false,
                 binaural: (args["binaural"] as? Bool) ?? false,
                 loudnessTargetLUFS: (args["loudnessTargetLufs"] as? NSNumber)?.doubleValue,
+                atmosLayout: (args["atmosSpeakerLayout"] as? String)
+                    .flatMap(SpatialSpeakerLayout.init(rawValue:)),
                 declaredDuration: (args["declaredDurationMs"] as? NSNumber).map {
                     $0.doubleValue / 1000
                 },

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -24,6 +23,8 @@ import '../../../../util/platform_detection.dart';
 import '../../../../util/playback_time_label.dart';
 import '../../../../util/wheel_scroll_controller.dart';
 import '../../../navigation/destinations.dart';
+import '../../../widgets/baked_gradient.dart';
+import '../../../widgets/bounded_network_image.dart';
 import '../../../widgets/bottom_nav/bottom_navbar.dart';
 import '../../../widgets/navigation_layout.dart';
 import '../../../widgets/offline_aware_image.dart';
@@ -40,8 +41,11 @@ import '../../../widgets/top_toolbar.dart';
 import '../detail_layout_metrics.dart';
 import '../detail_page.dart';
 import '../item_detail_screen.dart';
+import '../open_season_page.dart';
 import '../play_item_on_screen.dart';
 import '../../../../util/original_title.dart';
+import '../detail_hold.dart';
+import '../../../../util/episode_labels.dart';
 
 enum _Tab {
   overview,
@@ -50,7 +54,9 @@ enum _Tab {
   seasons,
   cast,
   extras,
+  chapters,
   related,
+  collections,
   seerr,
   details,
 }
@@ -173,6 +179,7 @@ class FrostDetailContent extends StatefulWidget {
   final bool autoPlay;
   final bool actionsExpanded;
   final ValueChanged<bool> onActionsExpandedChanged;
+  final ValueChanged<Duration>? onPlayFromChapter;
 
   const FrostDetailContent({
     super.key,
@@ -184,6 +191,7 @@ class FrostDetailContent extends StatefulWidget {
     this.autoPlay = false,
     required this.actionsExpanded,
     required this.onActionsExpandedChanged,
+    this.onPlayFromChapter,
   });
 
   @override
@@ -193,6 +201,10 @@ class FrostDetailContent extends StatefulWidget {
 class _FrostDetailContentState extends State<FrostDetailContent>
     with DetailPage<FrostDetailContent> {
   _Tab _tab = _Tab.overview;
+
+  /// Set when the episodes come into view (the tab, or another season), so
+  /// the list is brought to the episode it starts on once its tiles exist.
+  bool _showStartEpisode = false;
   _Seg? _seg;
   int? _season;
   bool _overviewOpen = false;
@@ -220,6 +232,9 @@ class _FrostDetailContentState extends State<FrostDetailContent>
   ValueChanged<bool>? get pageNavbarToggle => null;
 
   @override
+  ValueChanged<Duration>? get pagePlayFromChapter => widget.onPlayFromChapter;
+
+  @override
   void moveUp(FocusNode node) {}
 
   @override
@@ -241,7 +256,10 @@ class _FrostDetailContentState extends State<FrostDetailContent>
 
   void _selectTab(_Tab tab) {
     if (_tab == tab) return;
-    setState(() => _tab = tab);
+    setState(() {
+      _tab = tab;
+      _showStartEpisode = tab == _Tab.episodes;
+    });
     final type = _vm.item?.type;
     if (tab == _Tab.episodes &&
         !_vm.isSeerrOnly &&
@@ -270,6 +288,8 @@ class _FrostDetailContentState extends State<FrostDetailContent>
   void _goHome() {
     setState(() => _tab = _Tab.overview);
     widget.initialFocusNode?.requestFocus();
+    // Play may already hold focus, and then no focus change rechecks it.
+    _trackHome();
   }
 
   void _enter(FocusNode? node) {
@@ -368,11 +388,19 @@ class _FrostDetailContentState extends State<FrostDetailContent>
         _Tab.cast,
       if (sections.shows(DetailSection.extras) && _vm.extras.isNotEmpty)
         _Tab.extras,
+      if (sections.shows(DetailSection.chapters) &&
+          item.chapters.isNotEmpty &&
+          widget.onPlayFromChapter != null)
+        _Tab.chapters,
       if ((!seerrOnly &&
               sections.shows(DetailSection.moreLikeThis) &&
               _vm.similar.isNotEmpty) ||
           (seerrPosters && (seerrOnly || phone)))
         _Tab.related,
+      if (!seerrOnly &&
+          sections.shows(DetailSection.collections) &&
+          _vm.parentCollections.isNotEmpty)
+        _Tab.collections,
       if (!seerrOnly && !phone && _segs(_Tab.seerr, pieces).isNotEmpty)
         _Tab.seerr,
       _Tab.details,
@@ -390,7 +418,9 @@ class _FrostDetailContentState extends State<FrostDetailContent>
         _Tab.seasons => l10n.seasons,
         _Tab.cast => short ? l10n.cast : l10n.castAndCrew,
         _Tab.extras => l10n.extras,
+        _Tab.chapters => l10n.chapters,
         _Tab.related => short ? l10n.similar : l10n.moreLikeThis,
+        _Tab.collections => l10n.collections,
         _Tab.seerr => _seerrLabel,
         _Tab.details => l10n.details,
       };
@@ -398,11 +428,12 @@ class _FrostDetailContentState extends State<FrostDetailContent>
   Widget _tabIcon(_Tab tab) {
     final icon = switch (tab) {
       _Tab.overview => Icons.smart_display_outlined,
-      _Tab.items => Icons.collections_bookmark_outlined,
+      _Tab.items || _Tab.collections => DetailSection.collections.icon,
       _Tab.episodes => Icons.format_list_bulleted,
       _Tab.seasons => Icons.layers_outlined,
       _Tab.cast => Icons.people_outline,
       _Tab.extras => Icons.video_library_outlined,
+      _Tab.chapters => Icons.bookmarks_outlined,
       _Tab.related => Icons.grid_view,
       _Tab.seerr => null,
       _Tab.details => Icons.info_outline,
@@ -485,6 +516,30 @@ class _FrostDetailContentState extends State<FrostDetailContent>
     return index < 0 ? 0 : index;
   }
 
+  /// Focus scrolls the list to a tile only once it lands there, so a mouse
+  /// or a touch would otherwise see wherever the list was left: it opens on
+  /// the start episode, or at the top of a season without it. Not on a
+  /// phone, whose tiles scroll with the page: that would take the tabs and
+  /// the season picker out of view.
+  void _scrollToStartEpisode(
+    List<AggregatedItem> episodes, {
+    required bool phone,
+  }) {
+    if (!_showStartEpisode || episodes.isEmpty) return;
+    _showStartEpisode = false;
+    if (phone) return;
+    final index = _startEpisode();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = _node(_Tab.episodes, index).context;
+      if (!mounted || context == null || !context.mounted) return;
+      if (index > 0) {
+        Scrollable.ensureVisible(context, alignment: 0.2);
+      } else {
+        Scrollable.maybeOf(context)?.position.jumpTo(0);
+      }
+    });
+  }
+
   List<_Poster> _libraryPosters(DetailSectionVisibility sections) {
     if (_vm.isSeerrOnly || !sections.shows(DetailSection.moreLikeThis)) {
       return const [];
@@ -526,15 +581,19 @@ class _FrostDetailContentState extends State<FrostDetailContent>
         context.push(Destinations.item(item.id, serverId: item.serverId)),
   );
 
-  /// A collection's own titles in one run, its movies first. The ones only
-  /// Seerr has carry their request status and open Seerr's page.
   List<_Poster> _collectionPosters() => [
-    for (final (_, _, items) in collectionGroups(
-      _vm,
-      widget.prefs,
-      AppLocalizations.of(context),
-    ))
-      for (final item in items) _itemPoster(item),
+    if (_tab == _Tab.collections)
+      for (final collection in _vm.parentCollections) ...[
+        _libraryPoster(collection.boxSetItem),
+        for (final item in collection.items) _libraryPoster(item),
+      ]
+    else
+      for (final (_, _, items) in collectionGroups(
+        _vm,
+        widget.prefs,
+        AppLocalizations.of(context),
+      ))
+        for (final item in items) _itemPoster(item),
   ];
 
   List<SeerrDiscoverItem> _seerrItems(_Seg seg, SeerrDetailPieces pieces) =>
@@ -593,7 +652,11 @@ class _FrostDetailContentState extends State<FrostDetailContent>
   ) {
     final locale = Localizations.localeOf(context).toString();
     final released = item.premiereDate;
-    final runtime = item.runtime;
+    final source = selectedMediaSourceForItem(
+      item,
+      widget.selectedMediaSourceId,
+    );
+    final runtime = detailRuntimeForItem(item, source, episodes: _vm.episodes);
     final crew = sections.shows(DetailSection.crew);
     final studios = sections.shows(DetailSection.studios)
         ? _names(item.studios)
@@ -604,8 +667,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
       if (studios != null) _Row(l10n.studios, studios),
       if (released != null)
         _Row(l10n.releaseDateLabel, DateFormat.yMMMd(locale).format(released)),
-      if (runtime != null && runtime > Duration.zero)
-        _Row(l10n.runtimeLabel, formatRuntimeShort(runtime)),
+      if (runtime != null) _Row(l10n.runtimeLabel, formatRuntimeShort(runtime)),
       if (item.officialRating case final rating? when rating.isNotEmpty)
         _Row(l10n.detailMetadataParentalRating, rating),
       if (directors != null)
@@ -614,10 +676,6 @@ class _FrostDetailContentState extends State<FrostDetailContent>
       if (item.genres.isNotEmpty) _Row(l10n.genres, item.genres.join(', ')),
     ];
 
-    final source = selectedMediaSourceForItem(
-      item,
-      widget.selectedMediaSourceId,
-    );
     final streams = source == null
         ? const <Map<String, dynamic>>[]
         : mediaSourceStreams(source);
@@ -724,14 +782,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
   void _requestSeason(AggregatedItem season) {
     final seerr = _vm.seerr;
     if (seerr == null) return;
-    final number = season.indexNumber ?? 0;
-    showSeerrRequestDialog(
-      context: context,
-      vm: seerr,
-      is4k: false,
-      qualityToggle: true,
-      season: number > 0 ? number : null,
-    );
+    showSeerrSeasonRequestDialog(context, seerr, season.indexNumber ?? 0);
   }
 
   void _readMore(AggregatedItem item, String overview) {
@@ -806,8 +857,8 @@ class _FrostDetailContentState extends State<FrostDetailContent>
   }
 
   /// The art, blurred and dimmed, behind everything. It's decoded small and
-  /// stretched, which softens it for nothing where a live blur costs too
-  /// much.
+  /// stretched, which softens it for nothing, and any blur on top is drawn
+  /// once rather than on every frame.
   Widget _environment(AggregatedItem item) {
     final url = ownBackdropUrl(item);
     final showImage = widget.prefs.get(UserPreferences.detailsBackdropEnabled);
@@ -816,27 +867,21 @@ class _FrostDetailContentState extends State<FrostDetailContent>
       children: [
         ColoredBox(color: AppColorScheme.background),
         if (showImage && url != null)
-          ImageFiltered(
-            enabled: GlassSettings.blursBackdrop,
-            imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: OfflineAwareImage(
-              imageUrl: url,
-              fit: BoxFit.cover,
-              minDecodeWidth: 48,
-              maxDecodeWidth: 96,
-              filterQuality: FilterQuality.medium,
-              errorWidget: (_, _, _) => const SizedBox.shrink(),
-            ),
+          BoundedNetworkImage(
+            imageUrl: url,
+            fit: BoxFit.cover,
+            minWidth: 48,
+            maxWidth: 96,
+            blurSigma: GlassSettings.blursBackdrop ? 12 : 0,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         ColoredBox(color: _shade(0.55)),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(0, -0.1),
-              radius: 0.9,
-              colors: [_shade(0), _shade(0.5)],
-              stops: [0.35, 1],
-            ),
+        BakedGradient(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.1),
+            radius: 0.9,
+            colors: [_shade(0), _shade(0.5)],
+            stops: [0.35, 1],
           ),
         ),
       ],
@@ -853,6 +898,8 @@ class _FrostDetailContentState extends State<FrostDetailContent>
       imageUrl: url,
       fit: BoxFit.cover,
       alignment: alignment,
+      sourceAspectRatio: 16 / 9,
+      priority: ImageFetchPriority.high,
       errorWidget: (_, _, _) => const SizedBox.shrink(),
     );
   }
@@ -898,6 +945,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
       maxVisibleButtonsOverride: prefLimit > 0
           ? math.min(prefLimit + 1, cap)
           : cap,
+      capsAll: true,
       actionsExpanded: widget.actionsExpanded,
       onActionsExpandedChanged: widget.onActionsExpandedChanged,
       omitTrackButtons: true,
@@ -947,22 +995,18 @@ class _FrostDetailContentState extends State<FrostDetailContent>
                   fit: StackFit.expand,
                   children: [
                     _art(item),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                          colors: [_shade(0.95), _shade(0.74), _shade(0)],
-                          stops: [0, 0.5, 0.8],
-                        ),
+                    BakedGradient(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [_shade(0.95), _shade(0.74), _shade(0)],
+                        stops: [0, 0.5, 0.8],
                       ),
                     ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [_shade(0.5), _shade(0)],
-                          stops: [0, 0.62],
-                        ),
+                    BakedGradient(
+                      gradient: LinearGradient(
+                        colors: [_shade(0.5), _shade(0)],
+                        stops: [0, 0.62],
                       ),
                     ),
                   ],
@@ -1067,9 +1111,11 @@ class _FrostDetailContentState extends State<FrostDetailContent>
           navbarTop: navbarIsTop,
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.15,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [window, toolbar, tabBar],
+            child: DetailHold(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [window, toolbar, tabBar],
+              ),
             ),
           ),
         ),
@@ -1197,7 +1243,10 @@ class _FrostDetailContentState extends State<FrostDetailContent>
         _scroll(_castGrid(columns: 5, phone: false)),
       ),
       _Tab.extras => area(_scroll(_extrasGrid(columns: 3, phone: false))),
-      _Tab.items => area(
+      _Tab.chapters => area(
+        Align(alignment: Alignment.topLeft, child: _chaptersRow(item)),
+      ),
+      _Tab.items || _Tab.collections => area(
         _scroll(
           _posterGrid(
             _collectionPosters(),
@@ -1280,7 +1329,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
   );
 
   Widget _heading(String text, {required bool phone}) => Padding(
-    padding: EdgeInsets.fromLTRB(phone ? 16 : 18, 0, 16, phone ? 6 : 7),
+    padding: EdgeInsets.fromLTRB(phone ? 16 : 18, 0, 16, detailRowHeadingGap),
     child: Text(
       text.toUpperCase(),
       style: TextStyle(
@@ -1411,6 +1460,18 @@ class _FrostDetailContentState extends State<FrostDetailContent>
     );
   }
 
+  Widget _taglineText(String tagline, {required double fontSize}) => Text(
+    tagline,
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      color: _muted,
+      fontSize: fontSize,
+      fontStyle: FontStyle.italic,
+      height: 1.35,
+    ),
+  );
+
   Widget _tvOverview(
     AggregatedItem item,
     DetailSectionVisibility sections,
@@ -1432,11 +1493,17 @@ class _FrostDetailContentState extends State<FrostDetailContent>
         : null;
     final textNode = _node(_Tab.overview, 'text');
     final hasText = overview != null;
+    final tagline = detailTagline(item, sections);
 
     final left = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (tagline != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: _taglineText(tagline, fontSize: 18),
+          ),
         if (hasText)
           _FrostFocus(
             focusNode: textNode,
@@ -1451,28 +1518,24 @@ class _FrostDetailContentState extends State<FrostDetailContent>
             },
             onUp: _toNavbar,
             onDown: _toActions,
-            builder: (context, focused) => AnimatedScale(
-              scale: focused ? 1.02 : 1,
+            builder: (context, focused) => AnimatedContainer(
               duration: _duration,
-              child: AnimatedContainer(
-                duration: _duration,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: focused ? _platter : Colors.transparent,
-                  borderRadius: AppRadius.circular(20),
-                ),
-                child: Text(
-                  overview,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _ink(0.9),
-                    fontSize: 18,
-                    height: 1.44,
-                  ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              decoration: BoxDecoration(
+                color: focused ? _platter : Colors.transparent,
+                borderRadius: AppRadius.circular(20),
+              ),
+              child: Text(
+                overview,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _ink(0.9),
+                  fontSize: 18,
+                  height: 1.44,
                 ),
               ),
             ),
@@ -1519,6 +1582,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
               item,
               widget.selectedMediaSourceId,
             ),
+            episodes: _vm.episodes,
             upcomingEpisode: _vm.upcomingEpisode,
             seerrStatus: _vm.isSeerrOnly ? null : seerrItemStatus(_vm),
           ),
@@ -1810,10 +1874,18 @@ class _FrostDetailContentState extends State<FrostDetailContent>
           number == 0 ? l10n.specials : l10n.seasonNumber(number),
       ],
       selected: numbers.indexOf(_shownSeason!),
-      onPick: (index) => setState(() {
-        _season = numbers[index];
-        _memory.remove(_Tab.episodes);
-      }),
+      onPick: (index) {
+        final number = numbers[index];
+        if (number == _shownSeason) {
+          openSeasonPage(context, _vm, number);
+          return;
+        }
+        setState(() {
+          _season = number;
+          _memory.remove(_Tab.episodes);
+          _showStartEpisode = true;
+        });
+      },
       onDown: () => _node(_Tab.episodes, _startEpisode()).requestFocus(),
       phone: phone,
     );
@@ -1821,6 +1893,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
 
   List<Widget> _episodeTiles({required bool phone, VoidCallback? upFromTop}) {
     final episodes = _episodes;
+    _scrollToStartEpisode(episodes, phone: phone);
     return [
       for (final (index, episode) in episodes.indexed)
         _episodeTile(
@@ -1852,11 +1925,16 @@ class _FrostDetailContentState extends State<FrostDetailContent>
           );
     final runtime = episode.runtime;
     final resume = resumeLine(episode, l10n);
-    final number = episode.indexNumber;
+    final number = episode.episodeLabel(l10n);
     final caps = [
-      if (number != null) l10n.episodeNumber(number).toUpperCase(),
+      if (number != null) number.toUpperCase(),
       if (phone && runtime != null) formatRuntimeShort(runtime).toUpperCase(),
     ].join(' · ');
+    final overview = detailOverview(
+      episode,
+      widget.prefs,
+      isSeerr: episode.serverId == 'seerr',
+    );
 
     return _FrostFocus(
       focusNode: node,
@@ -1882,15 +1960,11 @@ class _FrostDetailContentState extends State<FrostDetailContent>
               ? CrossAxisAlignment.start
               : CrossAxisAlignment.center,
           children: [
-            AnimatedScale(
-              scale: focused ? 1.05 : 1,
-              duration: _duration,
-              child: _thumb(
-                still,
-                width: phone ? 132 : 192,
-                radius: phone ? 12 : 22,
-                progress: phone ? resume?.fraction : null,
-              ),
+            _thumb(
+              still,
+              width: phone ? 132 : 192,
+              radius: phone ? 12 : 22,
+              progress: phone ? resume?.fraction : null,
             ),
             SizedBox(width: phone ? 12 : 22),
             Expanded(
@@ -1925,16 +1999,10 @@ class _FrostDetailContentState extends State<FrostDetailContent>
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (episode.overview case final text?
-                      when text.isNotEmpty &&
-                          !hidesMediaDescription(
-                            itemType: episode.type,
-                            prefs: widget.prefs,
-                            isSeerr: episode.serverId == 'seerr',
-                          )) ...[
+                  if (overview != null) ...[
                     const SizedBox(height: 3),
                     Text(
-                      text,
+                      overview,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -2132,15 +2200,11 @@ class _FrostDetailContentState extends State<FrostDetailContent>
         ),
         child: Row(
           children: [
-            AnimatedScale(
-              scale: focused ? 1.05 : 1,
-              duration: _duration,
-              child: _thumb(
-                poster == null ? null : '$seerrPosterBase$poster',
-                width: phone ? 56 : 72,
-                radius: phone ? 12 : 16,
-                aspect: 2 / 3,
-              ),
+            _thumb(
+              poster == null ? null : '$seerrPosterBase$poster',
+              width: phone ? 56 : 72,
+              radius: phone ? 12 : 16,
+              aspect: 2 / 3,
             ),
             SizedBox(width: phone ? 14 : 22),
             Expanded(
@@ -2260,25 +2324,21 @@ class _FrostDetailContentState extends State<FrostDetailContent>
         ),
         child: Column(
           children: [
-            AnimatedScale(
-              scale: focused ? 1.06 : 1,
-              duration: _duration,
-              child: ClipOval(
-                child: SizedBox(
-                  width: avatar,
-                  height: avatar,
-                  child: url == null
-                      ? ColoredBox(
-                          color: _tint(1),
-                          child: Icon(Icons.person, color: _muted, size: 40),
-                        )
-                      : OfflineAwareImage(
-                          imageUrl: url,
-                          fit: BoxFit.cover,
-                          alignment: const Alignment(0, -0.6),
-                          errorWidget: (_, _, _) => ColoredBox(color: _tint(1)),
-                        ),
-                ),
+            ClipOval(
+              child: SizedBox(
+                width: avatar,
+                height: avatar,
+                child: url == null
+                    ? ColoredBox(
+                        color: _tint(1),
+                        child: Icon(Icons.person, color: _muted, size: 40),
+                      )
+                    : OfflineAwareImage(
+                        imageUrl: url,
+                        fit: BoxFit.cover,
+                        alignment: const Alignment(0, -0.6),
+                        errorWidget: (_, _, _) => ColoredBox(color: _tint(1)),
+                      ),
               ),
             ),
             SizedBox(height: phone ? 8 : 12),
@@ -2302,6 +2362,37 @@ class _FrostDetailContentState extends State<FrostDetailContent>
           ],
         ),
       ),
+    );
+  }
+
+  /// The chapters in a row that scrolls across, each starting the title from
+  /// there.
+  Widget _chaptersRow(AggregatedItem item) {
+    final last = item.chapters.length - 1;
+    return DetailChaptersRow(
+      // Keeps the row's scroll across tab switches, so a remembered card
+      // further along is still built when focus comes back.
+      key: const PageStorageKey('frost-chapters'),
+      item: item,
+      imageApi: _vm.imageApi,
+      onPlayFromChapter: widget.onPlayFromChapter!,
+      itemFocusNode: (index) => _node(_Tab.chapters, index),
+      onItemKeyEvent: (index, event) {
+        if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+          return KeyEventResult.ignored;
+        }
+        _remember(_Tab.chapters, _node(_Tab.chapters, index), true);
+        final VoidCallback? move = switch (event.logicalKey) {
+          LogicalKeyboardKey.arrowUp => _toNavbar,
+          LogicalKeyboardKey.arrowDown => _toActions,
+          LogicalKeyboardKey.arrowLeft when index == 0 => _toSidebar,
+          LogicalKeyboardKey.arrowRight when index == last => () {},
+          _ => null,
+        };
+        if (move == null) return KeyEventResult.ignored;
+        move();
+        return KeyEventResult.handled;
+      },
     );
   }
 
@@ -2354,15 +2445,11 @@ class _FrostDetailContentState extends State<FrostDetailContent>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AnimatedScale(
-              scale: focused ? 1.04 : 1,
-              duration: _duration,
-              child: LayoutBuilder(
-                builder: (context, constraints) => _thumb(
-                  url,
-                  width: constraints.maxWidth,
-                  radius: phone ? 18 : 20,
-                ),
+            LayoutBuilder(
+              builder: (context, constraints) => _thumb(
+                url,
+                width: constraints.maxWidth,
+                radius: phone ? 18 : 20,
               ),
             ),
             SizedBox(height: phone ? 12 : 14),
@@ -2450,18 +2537,14 @@ class _FrostDetailContentState extends State<FrostDetailContent>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AnimatedScale(
-              scale: focused ? 1.05 : 1,
-              duration: _duration,
-              child: LayoutBuilder(
-                builder: (context, constraints) => _thumb(
-                  poster.imageUrl,
-                  width: constraints.maxWidth,
-                  radius: phone ? 12 : 16,
-                  aspect: 2 / 3,
-                  seerrStatus: status,
-                  badge: phone ? 22 : 26,
-                ),
+            LayoutBuilder(
+              builder: (context, constraints) => _thumb(
+                poster.imageUrl,
+                width: constraints.maxWidth,
+                radius: phone ? 12 : 16,
+                aspect: 2 / 3,
+                seerrStatus: status,
+                badge: phone ? 22 : 26,
               ),
             ),
             SizedBox(height: phone ? 6 : 10),
@@ -2564,7 +2647,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
 
     if (phone) {
       return Column(
-        spacing: 20,
+        spacing: detailRowGap(landscape: false),
         children: [for (final g in groups) group(g, false)],
       );
     }
@@ -2679,6 +2762,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
                 item,
                 widget.selectedMediaSourceId,
               ),
+              episodes: _vm.episodes,
               upcomingEpisode: _vm.upcomingEpisode,
               seerrStatus: _vm.isSeerrOnly ? null : seerrItemStatus(_vm),
             ),
@@ -2788,7 +2872,10 @@ class _FrostDetailContentState extends State<FrostDetailContent>
         return _castGrid(columns: 3, phone: true);
       case _Tab.extras:
         return _extrasGrid(columns: 1, phone: true);
+      case _Tab.chapters:
+        return _chaptersRow(item);
       case _Tab.items:
+      case _Tab.collections:
         return _posterGrid(
           _collectionPosters(),
           columns: 3,
@@ -2827,11 +2914,13 @@ class _FrostDetailContentState extends State<FrostDetailContent>
       children: [
         if (library.isNotEmpty) ...[
           if (rows.isNotEmpty) _heading(l10n.moreLikeThis, phone: true),
+          const SizedBox(height: detailRowRingRoom),
           _posterGrid(library, columns: 3, gap: 10, phone: true),
-          const SizedBox(height: 22),
+          SizedBox(height: detailRowRingRoom + detailRowGap(landscape: false)),
         ],
         for (final (seg, posters) in rows) ...[
           _heading('$_seerrLabel · ${_segLabel(seg, l10n)}', phone: true),
+          const SizedBox(height: detailRowRingRoom),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,
@@ -2854,7 +2943,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
               ],
             ),
           ),
-          const SizedBox(height: 22),
+          SizedBox(height: detailRowRingRoom + detailRowGap(landscape: false)),
         ],
       ],
     );
@@ -2873,6 +2962,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
       columns: true,
     );
     final overview = overviewText(item);
+    final tagline = detailTagline(item, sections);
     final credits = _credits(sections, l10n);
     final choices = _trackChoices(l10n);
     final watch = _whereToWatch(sections, l10n, phone: true);
@@ -2897,8 +2987,12 @@ class _FrostDetailContentState extends State<FrostDetailContent>
             ),
           ),
         ],
-        if (overview != null) ...[
+        if (tagline != null) ...[
           const SizedBox(height: 14),
+          _taglineText(tagline, fontSize: 16),
+        ],
+        if (overview != null) ...[
+          SizedBox(height: tagline != null ? 6 : 14),
           GestureDetector(
             onTap: () => setState(() => _overviewOpen = !_overviewOpen),
             child: Text(
@@ -2914,7 +3008,7 @@ class _FrostDetailContentState extends State<FrostDetailContent>
           for (final credit in credits) _creditLine([credit], fontSize: 14),
         ],
         if (choices.isNotEmpty) ...[
-          const SizedBox(height: 22),
+          SizedBox(height: detailRowGap(landscape: false)),
           _heading(l10n.playback, phone: true),
           Container(
             decoration: BoxDecoration(
@@ -3000,7 +3094,10 @@ class _FrostDetailContentState extends State<FrostDetailContent>
             ),
           ),
         ],
-        if (watch != null) ...[const SizedBox(height: 22), watch],
+        if (watch != null) ...[
+          SizedBox(height: detailRowGap(landscape: false)),
+          watch,
+        ],
       ],
     );
   }

@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:custom_tv_text_field/custom_tv_text_field.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -13,7 +15,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:moonfin_design/moonfin_design.dart' show AppColorScheme;
+import 'package:moonfin_design/moonfin_design.dart'
+    show AppColorScheme, ThemeRegistry, ThemeSpec;
 import 'package:moonfin/auth/models/user.dart';
 import 'package:moonfin/auth/repositories/user_repository.dart';
 import 'package:moonfin/data/models/aggregated_item.dart';
@@ -34,8 +37,10 @@ import 'package:moonfin/l10n/app_localizations.dart';
 import 'package:moonfin/playback/subtitle_fonts.dart';
 import 'package:moonfin/preference/home_section_config.dart';
 import 'package:moonfin/preference/detail_metadata_layout.dart';
+import 'package:moonfin/preference/home_rows.dart';
 import 'package:moonfin/preference/preference_constants.dart';
 import 'package:moonfin/preference/user_preferences.dart';
+import 'package:moonfin/ui/layout_tree/layout_tree_view.dart';
 import 'package:moonfin/ui/screens/browse/book_category_screen.dart';
 import 'package:moonfin/ui/screens/browse/classic_book_browse_screen.dart';
 import 'package:moonfin/ui/screens/browse/immersive_music_screen.dart';
@@ -54,6 +59,7 @@ import 'package:moonfin/ui/screens/home/home_row_card_image.dart';
 import 'package:moonfin/ui/screens/home/home_view_model.dart';
 import 'package:moonfin/ui/screens/playback/osd_buttons.dart';
 import 'package:moonfin/ui/screens/settings/live_preview/preview_row_samples.dart';
+import 'package:moonfin/ui/screens/settings/live_preview/preview_row_options_home.dart';
 import 'package:moonfin/ui/screens/settings/live_preview/settings_live_preview.dart';
 import 'package:moonfin/ui/screens/settings/subtitle_customization_screen.dart';
 import 'package:moonfin/ui/screens/setup/setup_wizard_previews.dart';
@@ -61,6 +67,7 @@ import 'package:moonfin/ui/screensaver/screensaver_gradient_backdrops.dart';
 import 'package:moonfin/ui/widgets/bounded_network_image.dart';
 import 'package:moonfin/ui/widgets/fullscreen_backdrop_switcher.dart';
 import 'package:moonfin/ui/widgets/info_area.dart';
+import 'package:moonfin/ui/widgets/carousel_panel.dart';
 import 'package:moonfin/ui/widgets/media_card.dart';
 import 'package:moonfin/ui/widgets/modern_row.dart';
 import 'package:moonfin/ui/widgets/nav_styles/nav_button_style.dart';
@@ -89,6 +96,8 @@ import 'package:server_core/server_core.dart'
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../support/preview_screen.dart';
+
+HomeSectionConfig _row(HomeSectionType type) => HomeSectionConfig(type: type);
 
 class _Users extends Mock implements UserRepository {}
 
@@ -161,6 +170,18 @@ const _allRatingSources =
     'personal,tomatoes,tomatoes_audience,imdb,tmdb,metacritic,metacriticuser,'
     'trakt,letterboxd,myanimelist,rogerebert,stars';
 
+/// Classic for every row, with the details band where Home showed it by
+/// default before rows had their own type: on TV.
+HomeRowsSettings _classicRows() => HomeRowsSettings(
+  allType: HomeRowKind.classic,
+  allDetails: PlatformDetection.isTV,
+);
+
+const _modernRows = HomeRowsSettings(
+  allType: HomeRowKind.modern,
+  allDetails: true,
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -220,6 +241,143 @@ void main() {
     expect(controller.scene, SettingsPreviewScene.search);
   });
 
+  group('focus moves', () {
+    late List<String?> redraws;
+
+    SettingsPreviewController listen() {
+      final controller = SettingsPreviewController();
+      redraws = [];
+      controller.addListener(() => redraws.add(controller.focused?.title));
+      return controller;
+    }
+
+    void focus(SettingsPreviewController controller, String title) =>
+        controller.focus(SettingsPreviewEntry(title: title));
+
+    test('a single move redraws at once and only once', () {
+      fakeAsync((async) {
+        final controller = listen();
+        focus(controller, 'A');
+        expect(redraws, ['A']);
+
+        async.elapse(SettingsPreviewController.focusRest);
+        expect(redraws, ['A']);
+
+        focus(controller, 'B');
+        expect(redraws, ['A', 'B']);
+        controller.dispose();
+      });
+    });
+
+    test('quick moves redraw once at the start and once at rest', () {
+      fakeAsync((async) {
+        final controller = listen();
+        for (final title in ['A', 'B', 'C', 'D']) {
+          focus(controller, title);
+          async.elapse(const Duration(milliseconds: 150));
+        }
+        expect(redraws, ['A']);
+        expect(controller.focused?.title, 'D');
+
+        async.elapse(SettingsPreviewController.focusRest);
+        expect(redraws, ['A', 'D']);
+
+        // Rested, so the next move redraws at once again.
+        focus(controller, 'E');
+        expect(redraws, ['A', 'D', 'E']);
+        controller.dispose();
+      });
+    });
+
+    test('a tried option still redraws at once during quick moves', () {
+      fakeAsync((async) {
+        final controller = listen();
+        focus(controller, 'A');
+        focus(controller, 'B');
+        expect(redraws, ['A']);
+
+        controller.tryValue('player_zoom_mode', 'fit');
+        expect(redraws, ['A', 'B']);
+        controller.dispose();
+      });
+    });
+
+    test('closing Settings cancels a redraw that is waiting', () {
+      fakeAsync((async) {
+        final controller = listen();
+        focus(controller, 'A');
+        focus(controller, 'B');
+        controller.dispose();
+
+        expect(async.pendingTimers, isEmpty);
+        async.elapse(SettingsPreviewController.focusRest);
+        expect(redraws, ['A']);
+      });
+    });
+
+    testWidgets('the inspector follows every move while the preview waits', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      PlatformDetection.setInterfaceLayout(InterfaceLayout.tv);
+      usePreviewScreenOf(InterfaceLayout.tv);
+      SetupPreviewData.debugOverride = ValueNotifier(_fakeItems());
+      final controller = SettingsPreviewController();
+      addTearDown(controller.dispose);
+      var previewValueBuilds = 0;
+      await tester.pumpWidget(
+        host(
+          controller,
+          SizedBox(
+            width: 480,
+            height: 640,
+            child: Column(
+              children: [
+                // Reads a preference the way the widgets in the preview do.
+                Builder(
+                  builder: (context) {
+                    previewValue(context, UserPreferences.posterSize);
+                    previewValueBuilds++;
+                    return const SizedBox.shrink();
+                  },
+                ),
+                const Expanded(child: SettingsLivePreview()),
+                const SettingsPreviewInspector(),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      controller.focus(
+        const SettingsPreviewEntry(title: 'Card Size', prefKey: 'poster_size'),
+        path: const ['Appearance', 'Cards'],
+      );
+      await tester.pump();
+      final afterFirstMove = previewValueBuilds;
+
+      for (final (title, key) in [
+        ('Zoom', 'player_zoom_mode'),
+        ('Skip Back', 'skipBackLength'),
+      ]) {
+        controller.focus(
+          SettingsPreviewEntry(title: title, prefKey: key),
+          path: ['Player', 'Under $title'],
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(find.text(title), findsOneWidget);
+        expect(find.text('Player › Under $title'), findsOneWidget);
+        expect(find.byType(SettingsPlayerPreview), findsNothing);
+        expect(previewValueBuilds, afterFirstMove);
+      }
+
+      await tester.pump(SettingsPreviewController.focusRest);
+      expect(find.byType(SettingsPlayerPreview), findsOneWidget);
+      expect(previewValueBuilds, afterFirstMove + 1);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  });
+
   test('rating, details and button settings show on the scene they change', () {
     final expected = <String, SettingsPreviewScene>{
       for (final (settings, scene) in [
@@ -249,6 +407,12 @@ void main() {
         detailMetadataLayout.orderTv!,
         detailMetadataLayout.orderMobile!,
         detailMetadataLayout.orderDesktop!,
+        detailButtonLayout.hiddenTv,
+        detailButtonLayout.hiddenMobile,
+        detailButtonLayout.hiddenDesktop,
+        detailMetadataLayout.hiddenTv,
+        detailMetadataLayout.hiddenMobile,
+        detailMetadataLayout.hiddenDesktop,
       ])
         pref.key: SettingsPreviewScene.details,
     };
@@ -399,6 +563,7 @@ void main() {
       // A header that only repeats the setting's name says nothing new.
       await tester.tap(find.text('Show Genres Button').last);
       expect(controller.focusedPath, ['Appearance', 'Home Screen']);
+      controller.dispose();
     });
 
     testWidgets('finds a header the list has scrolled out of memory', (
@@ -419,6 +584,7 @@ void main() {
 
       await tester.tap(find.text('Setting 59'));
       expect(controller.focusedPath, ['General', 'Clock']);
+      controller.dispose();
     });
 
     testWidgets('a screen opened from search keeps its real place', (
@@ -445,6 +611,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Use 24-Hour Clock'));
       expect(controller.focusedPath, ['General', 'Clock']);
+      controller.dispose();
     });
 
     testWidgets('the inspector shows the path in place of the description', (
@@ -474,6 +641,7 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Language, clock and startup'), findsOneWidget);
+      controller.dispose();
     });
   });
 
@@ -606,6 +774,7 @@ void main() {
       );
       expect(controller.scene, SettingsPreviewScene.home);
       debugDefaultTargetPlatformOverride = null;
+      controller.dispose();
     });
   });
 
@@ -765,6 +934,33 @@ void main() {
         controller.showScene(SettingsPreviewScene.details);
         await pump();
       }
+      // Each of the shared fixture's details trees, as the theme's global one.
+      final fixture =
+          jsonDecode(
+                File(
+                  'packages/design/test/fixtures/themes/good/'
+                  'fixture_v2_screens.theme.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final trees = fixture['screens']['details'] as Map<String, dynamic>;
+      addTearDown(() => ThemeRegistry.setActiveById(ThemeRegistry.moonfinId));
+      controller.tryValue('pref_theme_screen_layouts', true);
+      for (final tree in ['global', 'tv', 'desktop']) {
+        ThemeRegistry.setActiveSpec(
+          ThemeSpec.fromJson({
+            ...fixture,
+            'screens': {
+              'details': {'global': trees[tree]},
+            },
+          }),
+        );
+        controller.showScene(SettingsPreviewScene.details);
+        await pump();
+        expect(find.byType(LayoutTreeView), findsOneWidget);
+      }
+      ThemeRegistry.setActiveById(ThemeRegistry.moonfinId);
+      controller.clearTry('pref_theme_screen_layouts');
       controller
         ..tryValue('enableAdditionalRatings', true)
         ..tryValue('enabledRatings', _allRatingSources)
@@ -913,6 +1109,7 @@ void main() {
     await tester.pump();
     expect(controller.focused?.title, 'Show Shuffle Button');
     expect(controller.focused?.prefKey, 'pref_show_shuffle_button');
+    controller.dispose();
   });
 
   testWidgets('the inspector marks the saved choice while another is tried', (
@@ -935,6 +1132,7 @@ void main() {
     expect(find.text('Large'), findsOneWidget);
     expect(find.text('SAVED'), findsOneWidget);
     expect(find.text('Shows on the Home preview'), findsOneWidget);
+    controller.dispose();
   });
 
   /// The ring around the focused Modern card, the only 3 wide border drawn.
@@ -1193,13 +1391,13 @@ void main() {
     test('the Home row and card settings show on Home', () {
       for (final key in [
         UserPreferences.homeSectionsJson.key,
-        UserPreferences.homeRowImageType(HomeSectionType.resume).key,
+        homeRowsPreviewKey(_row(HomeSectionType.resume), 'imageType'),
+        homeRowsPreviewKey(null, 'type'),
         UserPreferences.favoritesRowSortBy.key,
         UserPreferences.studiosRowSortOrder.key,
         UserPreferences.hideHomeWatchProgress.key,
         UserPreferences.watchedIndicatorBehavior.key,
         UserPreferences.classicHomeRowsPadding.key,
-        UserPreferences.homeRowInfoOverlay.key,
         UserPreferences.mediaBarRowPeek.key,
       ]) {
         expect(
@@ -1270,6 +1468,43 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
+    testWidgets("the theme's details tree draws while its switch is on", (
+      tester,
+    ) async {
+      ThemeRegistry.setActiveSpec(
+        ThemeSpec.fromJson({
+          ...ThemeRegistry.resolveById(ThemeRegistry.moonfinId).toStoredJson(),
+          'id': 'tree_preview',
+          'screens': {
+            'details': {
+              'global': {
+                'type': 'column',
+                'children': ['actions', 'cast'],
+              },
+            },
+          },
+        }),
+      );
+      addTearDown(() => ThemeRegistry.setActiveById(ThemeRegistry.moonfinId));
+      final controller = SettingsPreviewController()
+        ..focus(
+          const SettingsPreviewEntry(
+            title: 'Layout',
+            prefKey: 'pref_theme_screen_layouts',
+          ),
+        )
+        ..tryValue('pref_detail_screen_style', DetailScreenStyle.classic)
+        ..tryValue('pref_theme_screen_layouts', true);
+      await pumpPreview(tester, controller);
+      expect(find.byType(LayoutTreeView), findsOneWidget);
+      expect(find.text(l10n.castAndCrew), findsOneWidget);
+
+      controller.tryValue('pref_theme_screen_layouts', false);
+      await pumpPreview(tester, controller);
+      expect(find.byType(LayoutTreeView), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('the details buttons follow their order, switches and count', (
       tester,
     ) async {
@@ -1308,6 +1543,16 @@ void main() {
         tester.getTopLeft(find.text(l10n.favorite)).dx,
         lessThan(tester.getTopLeft(find.text(l10n.audio)).dx),
       );
+
+      // A value being tried wins over the saved one.
+      controller.tryValue(detailButtonLayout.hiddenPreference.key, '');
+      await pumpPreview(tester, controller);
+      expect(find.text(l10n.subtitles), findsOneWidget);
+
+      // Stage fits Play and three more whatever the number says.
+      controller.tryValue('pref_detail_screen_style', DetailScreenStyle.stage);
+      await pumpPreview(tester, controller);
+      expect(find.byIcon(Icons.more_horiz_rounded), findsOneWidget);
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -1471,7 +1716,7 @@ void main() {
       tester,
     ) async {
       final prefs = GetIt.instance<UserPreferences>();
-      await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v2);
+      await prefs.setHomeRows(_modernRows);
       expect(
         SettingsPreviewController.sceneForKey(
           UserPreferences.hideHomeMediaDescription.key,
@@ -1603,6 +1848,41 @@ void main() {
       controller.tryValue('trickplay_mode', TrickplayMode.full);
       await pumpPreview(tester, controller);
       expect(tester.widget<Trickplay>(find.byType(Trickplay)).fillFrame, true);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('the theme preview plays its sample title as itself', (
+      tester,
+    ) async {
+      SetupPreviewData.debugOverride = ValueNotifier(
+        _fakeItems(backdrops: true),
+      );
+      final controller = SettingsPreviewController()
+        ..tryValue('trickplay_mode', TrickplayMode.single);
+      final stills = find.descendant(
+        of: find.byType(Trickplay),
+        matching: find.byType(BoundedNetworkImage),
+      );
+      for (final asItem in [false, true]) {
+        await tester.pumpWidget(
+          host(
+            controller,
+            SizedBox(
+              width: 960,
+              height: 600,
+              child: SettingsPlayerPreview(
+                focusedKey: 'trickplay_mode',
+                asItem: asItem,
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('S1:E3'), asItem ? findsNothing : findsOne);
+        expect(find.text('Sample Title 0'), findsOne);
+        expect(stills, asItem ? findsWidgets : findsNothing);
+      }
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -2042,6 +2322,11 @@ void main() {
       await prefs.set(detailMetadataLayout.hiddenPreference, 'year');
       await pumpPreview(tester, controller);
       expect(find.text('2020'), findsNothing);
+
+      // A value being tried wins over the saved one.
+      controller.tryValue(detailMetadataLayout.hiddenPreference.key, '');
+      await pumpPreview(tester, controller);
+      expect(find.text('2020'), findsOneWidget);
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -2083,7 +2368,7 @@ void main() {
       SetupPreviewData.debugOverride = ValueNotifier(_fakeItems());
       final prefs = GetIt.instance<UserPreferences>();
       await prefs.set(UserPreferences.desktopUiScale, scale);
-      await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1);
+      await prefs.setHomeRows(_classicRows());
       await tester.pumpWidget(
         host(
           SettingsPreviewController(),
@@ -2125,6 +2410,7 @@ void main() {
   testWidgets('Home grows with the UI scale a picker tries', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     PlatformDetection.setInterfaceLayout(InterfaceLayout.tv);
+    await GetIt.instance<UserPreferences>().setHomeRows(_classicRows());
     SetupPreviewData.debugOverride = ValueNotifier(_fakeItems());
     final controller = SettingsPreviewController()
       ..tryValue('pref_home_rows_style', HomeRowsStyle.v1)
@@ -2371,6 +2657,7 @@ void main() {
       'follows Hide Media Description', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     PlatformDetection.setInterfaceLayout(InterfaceLayout.tv);
+    await GetIt.instance<UserPreferences>().setHomeRows(_classicRows());
     SetupPreviewData.debugOverride = ValueNotifier(_fakeItems());
     final controller = SettingsPreviewController()
       ..tryValue('pref_home_rows_style', HomeRowsStyle.v1)
@@ -4083,7 +4370,7 @@ void main() {
       (tester) async {
         tv();
         final prefs = GetIt.instance<UserPreferences>();
-        await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1);
+        await prefs.setHomeRows(_classicRows());
         await prefs.set(UserPreferences.displayAudioRows, true);
         await prefs.set(UserPreferences.displayGenresRows, true);
         await homeRows([HomeSectionType.audioAlbums, HomeSectionType.genres]);
@@ -4121,7 +4408,7 @@ void main() {
       (tester) async {
         tv();
         final prefs = GetIt.instance<UserPreferences>();
-        await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v2);
+        await prefs.setHomeRows(_modernRows);
         await prefs.set(UserPreferences.displayAudioRows, true);
         await prefs.set(UserPreferences.displayCollectionsRows, true);
         await homeRows([
@@ -4277,7 +4564,7 @@ void main() {
       (tester) async {
         tv();
         final prefs = GetIt.instance<UserPreferences>();
-        await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1);
+        await prefs.setHomeRows(_classicRows());
         await prefs.set(UserPreferences.displayAudioRows, true);
         await homeRows([HomeSectionType.audioAlbums]);
         home(const []);
@@ -4363,7 +4650,7 @@ void main() {
     ) async {
       tv();
       final prefs = GetIt.instance<UserPreferences>();
-      await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1);
+      await prefs.setHomeRows(_classicRows());
       await prefs.set(UserPreferences.displayAudioRows, true);
       await homeRows([HomeSectionType.audioAlbums]);
       // Home loaded the albums by name.
@@ -4401,7 +4688,7 @@ void main() {
     ) async {
       tv();
       final prefs = GetIt.instance<UserPreferences>();
-      await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1);
+      await prefs.setHomeRows(_classicRows());
       await prefs.set(UserPreferences.displayAudioRows, true);
       await homeRows([
         HomeSectionType.audioAlbums,
@@ -4462,7 +4749,7 @@ void main() {
     ) async {
       tv();
       final prefs = GetIt.instance<UserPreferences>();
-      await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1);
+      await prefs.setHomeRows(_classicRows());
       await prefs.set(UserPreferences.displayGenresRows, true);
       await homeRows([HomeSectionType.genres, HomeSectionType.resume]);
       home([
@@ -4500,6 +4787,36 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
+    testWidgets('Watching on MDBList draws no labels under its cards, as on '
+        'Home', (tester) async {
+      tv();
+      await GetIt.instance<UserPreferences>().setHomeRows(_modernRows);
+      await homeRows([HomeSectionType.mdblistWatchingNow]);
+      home([
+        HomeRow(
+          id: 'mdblist_watching_now',
+          title: 'Watching on MDBList',
+          rowType: HomeRowType.pluginDynamic,
+          items: [item('Scene', 'Movie')],
+        ),
+      ]);
+      final controller = SettingsPreviewController()
+        ..focus(
+          const SettingsPreviewEntry(
+            title: 'Row Padding',
+            prefKey: 'pref_modern_home_rows_padding',
+          ),
+        );
+      addTearDown(controller.dispose);
+      serve(controller, (_) async => throw StateError('Home has every row'));
+      await show(tester, controller);
+
+      expect(find.byType(MediaCard), findsOneWidget);
+      expect(find.text('Scene'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('a phone grows the first Modern card the way a tap does', (
       tester,
     ) async {
@@ -4507,7 +4824,7 @@ void main() {
       PlatformDetection.setInterfaceLayout(InterfaceLayout.phone);
       usePreviewScreenOf(InterfaceLayout.phone);
       final prefs = GetIt.instance<UserPreferences>();
-      await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v2);
+      await prefs.setHomeRows(_modernRows);
       await prefs.set(UserPreferences.posterSize, PosterSize.extraLarge);
       await homeRows([HomeSectionType.resume]);
       home([
@@ -4538,7 +4855,7 @@ void main() {
       expect(card(tester, 'Arrival').externalIsFocused, isFalse);
 
       // A phone's Classic cards never show focus.
-      await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1);
+      await prefs.setHomeRows(_classicRows());
       await show(tester, controller);
       expect(
         tester
@@ -4556,7 +4873,7 @@ void main() {
     ) async {
       tv();
       final prefs = GetIt.instance<UserPreferences>();
-      await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1);
+      await prefs.setHomeRows(_classicRows());
       await homeRows([HomeSectionType.resume]);
       home([
         HomeRow(
@@ -4566,19 +4883,96 @@ void main() {
           items: [watched('Dune', const {})],
         ),
       ]);
-      final key = UserPreferences.homeRowImageType(HomeSectionType.resume).key;
+      final key = homeRowsPreviewKey(_row(HomeSectionType.resume), 'imageType');
+      HomeRowsSettings trying(ImageType type) => prefs.homeRowsSettings
+          .withRow(_row(HomeSectionType.resume), HomeRowEntry(imageType: type));
       final controller = SettingsPreviewController()
-        ..focus(SettingsPreviewEntry(title: 'Continue Watching', prefKey: key))
-        ..tryValue(key, ImageType.poster);
+        ..focus(SettingsPreviewEntry(title: 'Image Type', prefKey: key))
+        ..tryValue(key, trying(ImageType.poster));
       addTearDown(controller.dispose);
       expect(controller.scene, SettingsPreviewScene.home);
       serve(controller, (_) async => throw StateError('Home has every row'));
       await show(tester, controller);
       expect(card(tester, 'Dune').aspectRatio, lessThan(1));
 
-      controller.tryValue(key, ImageType.thumb);
+      controller.tryValue(key, trying(ImageType.thumb));
       await show(tester, controller);
       expect(card(tester, 'Dune').aspectRatio, greaterThan(1));
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('a Recently Added row type being tried brings that row '
+        'into focus and draws it as Carousel', (tester) async {
+      tv();
+      final prefs = GetIt.instance<UserPreferences>();
+      await prefs.setHomeRows(_classicRows());
+      await homeRows([HomeSectionType.resume, HomeSectionType.latestMedia]);
+      home([
+        HomeRow(
+          id: 'resume',
+          title: 'Continue Watching',
+          rowType: HomeRowType.resume,
+          items: [watched('Dune', const {})],
+        ),
+        // Recently Added makes a row for each library from one section.
+        HomeRow(
+          id: 'latest_movies',
+          title: 'Recently Added in Movies',
+          rowType: HomeRowType.latestMedia,
+          items: [item('Arrival', 'Movie')],
+        ),
+        HomeRow(
+          id: 'latest_shows',
+          title: 'Recently Added in Shows',
+          rowType: HomeRowType.latestMedia,
+          items: [item('Severance', 'Series')],
+        ),
+      ]);
+      final key = homeRowsPreviewKey(_row(HomeSectionType.latestMedia), 'type');
+      final controller = SettingsPreviewController()
+        ..focus(SettingsPreviewEntry(title: 'Row Type', prefKey: key))
+        ..tryValue(
+          key,
+          prefs.homeRowsSettings.withRow(
+            _row(HomeSectionType.latestMedia),
+            const HomeRowEntry(type: HomeRowKind.carousel),
+          ),
+        );
+      addTearDown(controller.dispose);
+      expect(controller.scene, SettingsPreviewScene.home);
+      serve(controller, (_) async => throw StateError('Home has every row'));
+      await show(tester, controller);
+
+      // The first Recently Added row is in focus, both Recently Added rows
+      // draw as Carousel with a panel for their first card, and the row
+      // above is out of view.
+      expect(
+        tester
+            .widgetList<CarouselPanel>(find.byType(CarouselPanel))
+            .map((panel) => panel.item.name),
+        ['Arrival', 'Severance'],
+      );
+      expect(find.widgetWithText(MediaCard, 'Arrival'), findsNothing);
+      expect(find.text('Dune'), findsNothing);
+
+      // A Continue Watching type leaves Recently Added on Classic.
+      controller.tryValue(
+        key,
+        prefs.homeRowsSettings.withRow(
+          _row(HomeSectionType.resume),
+          const HomeRowEntry(type: HomeRowKind.carousel),
+        ),
+      );
+      await show(tester, controller);
+      // A focused Classic card scrolls its title, so the title shows twice.
+      expect(
+        tester
+            .widget<MediaCard>(find.widgetWithText(MediaCard, 'Arrival').first)
+            .externalIsFocused,
+        isTrue,
+      );
+      expect(find.byType(CarouselPanel), findsNothing);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
@@ -4588,7 +4982,7 @@ void main() {
     ) async {
       tv();
       final prefs = GetIt.instance<UserPreferences>();
-      await prefs.set(UserPreferences.homeRowsStyle, HomeRowsStyle.v1);
+      await prefs.setHomeRows(_classicRows());
       await prefs.set(UserPreferences.displayFavoritesRows, true);
       await homeRows([HomeSectionType.favoriteMovies]);
       home(const []);

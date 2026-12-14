@@ -400,11 +400,7 @@ class _SettingsLivePreviewState extends State<SettingsLivePreview> {
         'focus_color' => settingsHomePreview(focusCard: true),
         _ => settingsHomePreview(),
       },
-      SettingsPreviewScene.details => Builder(
-        builder: (context) => detailStylePreview(
-          previewValue(context, UserPreferences.detailScreenStyle),
-        ),
-      ),
+      SettingsPreviewScene.details => Builder(builder: detailPagePreview),
       SettingsPreviewScene.player => SettingsPlayerPreview(focusedKey: key),
       SettingsPreviewScene.search => const SettingsSearchPreview(),
       SettingsPreviewScene.calendar => SettingsCalendarPreview(
@@ -522,7 +518,10 @@ class SettingsPreviewInspector extends StatelessWidget {
     final controller = SettingsPreviewScope.maybeOf(context);
     if (controller == null) return const SizedBox.shrink();
     return ListenableBuilder(
-      listenable: _previewListenable(controller),
+      listenable: Listenable.merge([
+        _previewListenable(controller),
+        controller.focusedListenable,
+      ]),
       builder: (context, _) => _build(context, controller),
     );
   }
@@ -756,7 +755,15 @@ const _sampleOutro = MediaSegment(
 class SettingsPlayerPreview extends StatelessWidget {
   final String? focusedKey;
 
-  const SettingsPlayerPreview({super.key, this.focusedKey});
+  /// Plays the sample title as itself, with its own name and its own stills
+  /// for trickplay, where the settings screen shows a stand-in episode.
+  final bool asItem;
+
+  const SettingsPlayerPreview({
+    super.key,
+    this.focusedKey,
+    this.asItem = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -920,6 +927,7 @@ class SettingsPlayerPreview extends StatelessWidget {
                         child: _sampleTrickplayFrame(
                           _trickplayFrameAt(context, _trickplaySeek),
                           large: true,
+                          still: asItem ? item?.backdropUrl : null,
                         ),
                       ),
                     ),
@@ -990,6 +998,7 @@ class SettingsPlayerPreview extends StatelessWidget {
                       focusedKey !=
                           UserPreferences.trickPlayPauseWhileScrubbing.key,
                   trickplay: trickplay,
+                  asItem: asItem,
                 ),
               if (skipSegment != null)
                 SkipSegmentOverlay(
@@ -1192,6 +1201,7 @@ class _PlayerControls extends StatelessWidget {
   final bool playing;
   final bool seeking;
   final TrickplayMode trickplay;
+  final bool asItem;
 
   const _PlayerControls({
     required this.item,
@@ -1199,6 +1209,7 @@ class _PlayerControls extends StatelessWidget {
     required this.playing,
     required this.seeking,
     required this.trickplay,
+    required this.asItem,
   });
 
   static bool _docked(BuildContext context) =>
@@ -1406,7 +1417,11 @@ class _PlayerControls extends StatelessWidget {
       fontWeight: FontWeight.w600,
     );
     final series = item?.title;
-    final episode = 'S1:E3 - ${l10n.episodeNumber(3)}';
+    // A title played as itself is a movie unless it's a series, and the
+    // player names a movie by its title alone.
+    final episode = asItem && item != null && item!.itemType != 'Series'
+        ? null
+        : 'S1:E3 - ${l10n.episodeNumber(3)}';
     Widget titleLine(String text, TextStyle style) =>
         Text(text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis);
     final title = Column(
@@ -1416,11 +1431,12 @@ class _PlayerControls extends StatelessWidget {
         if (item?.logoUrl case final logo?) ...[
           PlayerLogo(
             image: offlineAwareImageProvider(logo),
-            errorBuilder: (_, _, _) => titleLine(series ?? episode, titleStyle),
+            errorBuilder: (_, _, _) =>
+                titleLine(series ?? episode ?? '', titleStyle),
           ),
-          titleLine(episode, titleStyle),
+          if (episode != null) titleLine(episode, titleStyle),
         ] else ...[
-          if (series != null)
+          if (series != null && episode != null)
             titleLine(
               series,
               const TextStyle(
@@ -1428,7 +1444,7 @@ class _PlayerControls extends StatelessWidget {
                 fontSize: AppTypography.fontSizeSm,
               ),
             ),
-          titleLine(episode, titleStyle),
+          titleLine(episode ?? series ?? '', titleStyle),
         ],
       ],
     );
@@ -1501,6 +1517,7 @@ class _PlayerControls extends StatelessWidget {
                       ),
                       child: _TrickplaySeekThumbs(
                         mode: trickplay,
+                        still: asItem ? item?.backdropUrl : null,
                         trackWidth: constraints.maxWidth,
                         heightBudget:
                             MediaQuery.sizeOf(context).height -
@@ -1573,11 +1590,13 @@ int _trickplayStepMs(BuildContext context) =>
 /// player's own planner on a track [trackWidth] wide.
 class _TrickplaySeekThumbs extends StatelessWidget {
   final TrickplayMode mode;
+  final String? still;
   final double trackWidth;
   final double heightBudget;
 
   const _TrickplaySeekThumbs({
     required this.mode,
+    required this.still,
     required this.trackWidth,
     required this.heightBudget,
   });
@@ -1623,7 +1642,10 @@ class _TrickplaySeekThumbs extends StatelessWidget {
           final target = plan.slotsByIndex[slot]?.targetPosition;
           return target == null
               ? null
-              : _sampleTrickplayFrame(_trickplayFrameAt(context, target));
+              : _sampleTrickplayFrame(
+                  _trickplayFrameAt(context, target),
+                  still: still,
+                );
         },
       ),
     );
@@ -1656,8 +1678,18 @@ double _pseudoRandom(int seed) {
 }
 
 /// A stand-in trickplay frame: the logo jumping around a black frame every few
-/// shots, numbered so a strip reads as consecutive frames.
-Widget _sampleTrickplayFrame(int index, {bool large = false}) {
+/// shots, numbered so a strip reads as consecutive frames. With a [still] from
+/// the title, each frame shows a different part of it instead.
+Widget _sampleTrickplayFrame(int index, {bool large = false, String? still}) {
+  if (still != null) {
+    return ClipRect(
+      child: Transform.scale(
+        scale: 1.6,
+        alignment: Alignment(math.sin(index * 0.7), math.cos(index * 0.4) / 2),
+        child: _art(still),
+      ),
+    );
+  }
   final shot = index ~/ _trickplayShotLength;
   const wiggle = 0.08;
   final bounceX =

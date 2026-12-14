@@ -4,7 +4,7 @@
 Provide a brief description of what this PR changes and why.
 
 ## Related Issues
-Link related issues or tickets separated by commas.
+Link related issues if there are any. You don't need to open one just for this PR.
 
 - Closes #
 - Fixes #
@@ -43,16 +43,17 @@ List the key changes included in this PR.
 - [ ] Emby
 - [ ] Plex
 - [ ] Silo
-- [ ] Audiobookshelf
 - [ ] Not server-specific
 
 ## Testing
-Describe how this change was tested.
+Describe how this change was tested. Every pull request has to be tested before it's submitted, see CONTRIBUTING.md.
+
+Tested on (device and OS version):
 
 - [ ] Tested on emulator / simulator
 - [ ] Tested on physical device
 - [ ] Manual testing completed
-- [ ] Not tested (explain why):
+- [ ] Not tested (pull requests marked this way are closed automatically)
 
 ### Test Steps
 1.

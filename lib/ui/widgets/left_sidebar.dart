@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 import 'package:server_core/server_core.dart';
 
@@ -16,6 +17,7 @@ import '../../data/repositories/user_views_repository.dart';
 import '../../data/services/achievements_service.dart';
 import '../../data/services/library_scope_service.dart';
 import '../../data/services/plugin_sync_service.dart';
+import '../../preference/media_bar_style.dart';
 import '../../preference/preference_constants.dart';
 import '../../preference/seerr_preferences.dart';
 import '../../preference/user_preferences.dart';
@@ -54,8 +56,10 @@ import 'offline_aware_image.dart';
 import 'adaptive/sf_symbol.dart';
 import 'user_avatar_image.dart';
 import 'media_bar.dart';
+import 'mediabar/media_bar_layout.dart';
 import 'nav_styles/mosaic_nav.dart';
 import 'nav_styles/nav_back_guard.dart';
+import 'nav_styles/nav_button_style.dart';
 import 'nav_styles/nav_entry.dart';
 import 'nav_styles/reel_nav.dart';
 import '../../data/services/saved_media_presence.dart';
@@ -409,6 +413,19 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
     return _prefs.get(UserPreferences.navbarOpacity) / 100.0;
   }
 
+  Border? _railEdge() {
+    if (AppColorScheme.edgeGlow) {
+      return Border(
+        right: ThemeRegistry.active.borders.chipBorder.copyWith(
+          color: AppColorScheme.accent,
+          width: 1.2,
+        ),
+      );
+    }
+    final navBorder = navBorderUnlessPixel();
+    return navBorder == null ? null : Border(right: navBorder);
+  }
+
   void _expand() {
     if (_isExpanded) return;
     final style = _style;
@@ -423,8 +440,14 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
     final delay = PlatformDetection.isTV
         ? const Duration(milliseconds: 150)
         : const Duration(milliseconds: 100);
-    _labelTimer = Timer(delay, () {
-      if (mounted) setState(() => _showLabels = true);
+    // The rail starts widening on the next frame. Counting from that frame
+    // keeps a late frame from showing the labels in a rail still 72 wide.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_isExpanded) return;
+      _labelTimer?.cancel();
+      _labelTimer = Timer(delay, () {
+        if (mounted) setState(() => _showLabels = true);
+      });
     });
   }
 
@@ -831,8 +854,8 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
       if (_prefs.get(UserPreferences.showShuffleButton))
         NavEntry(
           id: 'shuffle',
-          label: l10n.shuffle,
-          icon: Icons.shuffle_rounded,
+          label: l10n.shufflePickSurprise,
+          icon: Symbols.featured_seasonal_and_gifts_rounded,
           onSelect: () => openOver(() => showShuffleOverlay(context)),
         ),
       if (_prefs.get(UserPreferences.showGenresButton))
@@ -876,7 +899,7 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
         ),
       if (!kidsMode &&
           _prefs.get(UserPreferences.showSeerrButton) &&
-          sync.seerrAvailable)
+          sync.seerrEntryAvailable)
         NavEntry(
           id: 'seerr',
           kind: NavEntryKind.seerr,
@@ -934,12 +957,12 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
           onSelect: () => openOver(() => FriendsNavSlot.open(context)),
         ),
       if (_prefs.get(UserPreferences.showServerMessagesButton) &&
-          (messages?.messages.isNotEmpty ?? false))
+          (messages?.hasAnything ?? false))
         NavEntry(
           id: 'messages',
           label: l10n.serverMessages,
           icon: Icons.info_outline_rounded,
-          badge: messages!.unreadCount,
+          badge: messages!.badgeCount,
           onSelect: () => openOver(() => showServerMessagesDialog(context)),
         ),
       NavEntry(
@@ -1013,14 +1036,11 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
   }
 
   Widget _buildMosaic(List<NavEntry> entries, AppLocalizations l10n) {
-    final mediaBarMode = UserPreferences.normalizeMediaBarMode(
-      _prefs.get(UserPreferences.mediaBarMode),
-    );
+    final style = drawnMediaBarStyle(_prefs, effective: true);
     // Only the slideshow publishes a slide, so with the bar off or a banner
     // the one kept from before would be stale.
     final featured =
-        mediaBarMode == UserPreferences.mediaBarModeOff ||
-            mediaBarMode == UserPreferences.mediaBarModeBanner
+        style == MediaBarStyle.off || style == MediaBarStyle.banner
         ? null
         : MediaBar.featuredSlide.value;
     final clockBehavior = _prefs.get(UserPreferences.clockBehavior);
@@ -1133,7 +1153,9 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
     final expandedWidth = _isMobile
         ? _kExpandedWidthMobile
         : _kExpandedWidthDesktop;
-    final isNeon = ThemeRegistry.active.id == ThemeRegistry.neonPulseId;
+    final edgeGlow = AppColorScheme.edgeGlow;
+    final solid = _overlayColor().withValues(alpha: _overlayOpacity());
+    final backing = AppColorScheme.navFill(solid, keepsBacking: true);
     return Stack(
       children: [
         if (_isExpanded)
@@ -1163,7 +1185,11 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
                         ? SafeArea(right: false, child: _buildContent())
                         : _buildContent(),
                   )
-                : Container(
+                : onNavGlass(
+                    radius: 18,
+                    fallback: solid,
+                    reinforced: _isMobile,
+                    child: Container(
               decoration: BoxDecoration(
                 gradient: _isMobile
                     ? null
@@ -1171,25 +1197,14 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
                         begin: Alignment.centerLeft,
                         end: Alignment.centerRight,
                         colors: [
-                          _overlayColor().withValues(alpha: _overlayOpacity()),
-                          _overlayColor().withValues(
-                            alpha: _overlayOpacity() * 0.75,
-                          ),
+                          backing,
+                          backing.withValues(alpha: backing.a * 0.75),
                           Colors.transparent,
                         ],
                         stops: [0.0, 0.7, 1.0],
                       ),
-                color: _isMobile
-                    ? _overlayColor().withValues(alpha: _overlayOpacity())
-                    : null,
-                border: isNeon
-                    ? Border(
-                        right: ThemeRegistry.active.borders.chipBorder.copyWith(
-                          color: AppColorScheme.accent,
-                          width: 1.2,
-                        ),
-                      )
-                    : null,
+                color: _isMobile ? backing : null,
+                border: _railEdge(),
                 boxShadow: _isExpanded
                     ? [
                         BoxShadow(
@@ -1197,17 +1212,18 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
                           blurRadius: 20,
                           offset: const Offset(4, 0),
                         ),
-                        if (isNeon)
-                          const BoxShadow(
-                            color: Color(0x66FF2E92),
+                        if (edgeGlow)
+                          BoxShadow(
+                            color: AppColorScheme.accent.withAlpha(0x66),
                             blurRadius: 12,
-                            offset: Offset(2, 0),
+                            offset: const Offset(2, 0),
                           ),
-                        if (isNeon)
-                          const BoxShadow(
-                            color: Color(0x5500E5FF),
+                        if (edgeGlow)
+                          BoxShadow(
+                            color: AppColorScheme.accentSecondary
+                                .withAlpha(0x55),
                             blurRadius: 10,
-                            offset: Offset(1, 0),
+                            offset: const Offset(1, 0),
                           ),
                       ]
                     : null,
@@ -1216,6 +1232,7 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
                   ? SafeArea(right: false, child: _buildContent())
                   : _buildContent(),
             ),
+                  ),
           ),
         ),
         if (!_isExpanded)
@@ -1277,8 +1294,11 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
   }
 
   Widget _buildTvLayout() {
-    final backdropColor = _overlayColor().withValues(alpha: _overlayOpacity());
-    final isNeon = ThemeRegistry.active.id == ThemeRegistry.neonPulseId;
+    final solid = _overlayColor().withValues(alpha: _overlayOpacity());
+    final backdropColor = AppColorScheme.navFill(solid, keepsBacking: true);
+    final navGlass =
+        !AppColorScheme.isGlass &&
+        AppColorScheme.navSurface == ThemeNavSurface.glass;
     final desktopHoverRail =
         (PlatformDetection.isDesktop || (PlatformDetection.isWeb && !PlatformDetection.useMobileUi)) && !PlatformDetection.isTV;
     final railWidth = _isExpanded ? _kExpandedWidthTV : _kCollapsedWidthTV;
@@ -1309,26 +1329,20 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
                               fallbackColor: Colors.transparent,
                             ),
                           )
+                        else if (navGlass)
+                          SizedBox(
+                            width: _kExpandedBackdropWidthTV,
+                            child: navGlassPane(radius: 18, fallback: solid),
+                          )
                         else
                           Container(
                             width: _kExpandedBackdropWidthTV,
                             decoration: BoxDecoration(
                               color: backdropColor,
-                              border: isNeon
-                                  ? Border(
-                                      right: ThemeRegistry
-                                          .active
-                                          .borders
-                                          .chipBorder
-                                          .copyWith(
-                                            color: AppColorScheme.accent,
-                                            width: 1.2,
-                                          ),
-                                    )
-                                  : null,
+                              border: _railEdge(),
                             ),
                           ),
-                        if (!AppColorScheme.isGlass)
+                        if (!AppColorScheme.isGlass && !navGlass)
                           Positioned(
                             left: _kExpandedBackdropWidthTV,
                             top: 0,
@@ -1531,8 +1545,8 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
                 if (showShuffle)
                   _SidebarItem(
                     key: const ValueKey('sidebar-shuffle'),
-                    icon: Icons.shuffle_rounded,
-                    label: l10n.shuffle,
+                    icon: Symbols.featured_seasonal_and_gifts_rounded,
+                    label: l10n.shufflePickSurprise,
                     baseColor: nextMainSidebarColor(),
                     showLabel: _showLabels,
                     onPressed: () {
@@ -1615,7 +1629,7 @@ class _LeftSidebarState extends State<LeftSidebar> with RouteAware {
                   ),
                 if (!kidsMode &&
                     _prefs.get(UserPreferences.showSeerrButton) &&
-                    GetIt.instance<PluginSyncService>().seerrAvailable)
+                    GetIt.instance<PluginSyncService>().seerrEntryAvailable)
                   _SidebarItem(
                     key: const ValueKey('sidebar-seerr'),
                     baseColor: nextMainSidebarColor(),
@@ -2345,20 +2359,20 @@ class _SidebarMusicCardState extends State<SidebarMusicCard> {
         ? item.artists.join(', ')
         : item.albumArtist ?? '';
 
-    final isNeon = ThemeRegistry.active.id == ThemeRegistry.neonPulseId;
-    final border = isNeon
+    final edgeGlow = AppColorScheme.edgeGlow;
+    final border = edgeGlow
         ? Border.all(
-            color: const Color(0xFF00F0FF),
+            color: AppColorScheme.accentSecondary,
             width: 1.5,
           )
         : Border.all(
             color: AppColorScheme.onSurface.withValues(alpha: 0.15),
             width: 1.0,
           );
-    final boxShadow = isNeon
-        ? const [
+    final boxShadow = edgeGlow
+        ? [
             BoxShadow(
-              color: Color(0x3300F0FF),
+              color: AppColorScheme.accentSecondary.withAlpha(0x33),
               blurRadius: 8,
               spreadRadius: 1,
             )

@@ -22,7 +22,14 @@ abstract final class SubtitleCueLoader {
 
   // A translation reads two tracks from one source. Share pending and completed
   // reads for the lifetime of that playback resolution.
-  static final _tracks = Expando<Map<(String?, String?, int), Future<List<SubtitleCue>?>>>();
+  static var _tracks =
+      Expando<Map<(String?, String?, int), Future<List<SubtitleCue>?>>>();
+
+  /// Drops the kept lines, for a track whose file changed behind the same
+  /// address (a Silo subtitle sync).
+  static void forget() {
+    _tracks = Expando();
+  }
 
   /// The lines of track [streamIndex] of what [manager] is playing. Null at
   /// once for a track that can't have any, and null later when they can't be

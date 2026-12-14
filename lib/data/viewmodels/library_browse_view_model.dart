@@ -148,7 +148,9 @@ class LibraryBrowseViewModel extends ChangeNotifier {
             ?copy.rawData['OriginalTitle'] as String?,
           ],
         ].join('\n')
-      : item.sortName ?? item.name;
+      // Jellyfin romanizes Korean and Chinese sort names, so search the
+      // displayed name too.
+      : [item.name, ?item.sortName].join('\n');
 
   List<AggregatedItem> get items {
     final source = _state == LibraryBrowseState.loading && _items.isEmpty
@@ -955,7 +957,7 @@ class LibraryBrowseViewModel extends ChangeNotifier {
         }
       }
     } else if (folderView) {
-      collapseBoxSets = false;
+      collapseBoxSets = groupCollections && isMixedContentLibrary;
     } else {
       switch (_collectionType) {
         case 'movies':
@@ -986,7 +988,7 @@ class LibraryBrowseViewModel extends ChangeNotifier {
           recursive = true;
           break;
         default:
-          collapseBoxSets = false;
+          collapseBoxSets = groupCollections && isMixedContentLibrary;
           break;
       }
     }
@@ -1420,11 +1422,7 @@ class LibraryBrowseViewModel extends ChangeNotifier {
         enableTotalRecordCount: enableTotalRecordCount,
       );
     } on DioException catch (e) {
-      final statusCode = e.response?.statusCode ?? 0;
-      final isServerError = statusCode >= 500;
-      if (!isServerError) {
-        rethrow;
-      }
+      if (!worthLighterRetry(e)) rethrow;
 
       final fallbackSort = sortBy.toLowerCase().contains('isfolder')
           ? 'SortName'

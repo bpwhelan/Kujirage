@@ -68,6 +68,7 @@ void main() {
     'detailButtonOrderDesktop',
     'detailButtonOrderMobile',
     'detailButtonOrderTv',
+    'detailButtonsMaxVisible',
     'detailExpandedTabs',
     'detailMetadataOrderDesktop',
     'detailMetadataOrderMobile',
@@ -160,6 +161,7 @@ void main() {
     'homeRowsMdblistShowRatingNames',
     'homeRowsTmdbEpisodeRatingsEnabled',
     'homeRowsStyle',
+    'homeRowTypes',
     'modernHomeRowsPadding',
     'classicHomeRowsPadding',
     'modernCardsOnMyMediaRow',
@@ -172,6 +174,9 @@ void main() {
     'imdbRowsSortOrder',
     'interfaceStyle',
     'keyboardStyle',
+    'kidsModeGameIds',
+    'kidsModeMovieIds',
+    'kidsModeShowIds',
     'languageOverride',
     'libraryCardTitles',
     'libraryPosterSize',
@@ -223,6 +228,7 @@ void main() {
     'mergeContinueWatchingNextUp',
     'mergeRadarrSonarrCalendars',
     'mergeRecentRowsByType',
+    'minimalistEpisodeDetails',
     'navbarAlwaysExpanded',
     'navbarColor',
     'navbarOpacity',
@@ -265,6 +271,8 @@ void main() {
     'preferTextSubtitles',
     'previewAudioEnabled',
     'previewVolume',
+    'quickSubtitleToggle',
+    'quickSubtitleToggleToast',
     'radarrCalendarShowCinema',
     'radarrCalendarShowDate',
     'radarrCalendarHideDownloaded',
@@ -443,12 +451,26 @@ void main() {
       }
     });
 
-    test('only the API keys are receive-only', () {
+    test('the button count travels as the int the other apps send', () {
+      final field = syncedFields.singleWhere(
+        (f) => f.serverKey == 'detailButtonsMaxVisible',
+      );
+      expect(field.pref, UserPreferences.detailButtonsMaxVisible);
+      expect(field.codec, SyncCodec.integer);
+    });
+
+    test('only the API keys and the Kids Mode picks are receive-only', () {
       final receiveOnly = syncedFields
           .where((f) => f.receiveOnly)
           .map((f) => f.serverKey)
           .toSet();
-      expect(receiveOnly, {'mdblistApiKey', 'tmdbApiKey'});
+      expect(receiveOnly, {
+        'mdblistApiKey',
+        'tmdbApiKey',
+        'kidsModeShowIds',
+        'kidsModeMovieIds',
+        'kidsModeGameIds',
+      });
     });
 
     // A synced field that isn't scoped per server and user carries one server's value onto

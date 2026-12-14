@@ -4,13 +4,18 @@ import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:get_it/get_it.dart';
 import 'package:jellyfin_preference/jellyfin_preference.dart';
 import 'package:server_core/server_core.dart';
 
 import '../../preference/home_section_config.dart';
+import '../../preference/media_bar_style.dart';
 import '../../preference/preference_constants.dart';
 import '../../preference/user_preferences.dart';
+import '../../ui/widgets/mediabar/media_bar_layout.dart';
+import '../../util/artwork_request_size.dart';
+import '../../util/device_performance.dart';
 import '../../util/tmdb_thumb.dart';
 import '../models/calendar_entry.dart';
 import '../models/media_bar_slide_item.dart';
@@ -35,6 +40,8 @@ class MediaBarRepository {
       'Overview,ProviderIds,PremiereDate,DateCreated,DateLastMediaAdded,'
       'Taglines,ChildCount';
 
+  static const _imageTypes = 'Backdrop,Logo,Banner,Thumb';
+
   // A series reached through its episodes or seasons carries their newest
   // dates under these keys, so the sort order uses them over its own.
   static const _effectivePremiereDateKey = '_moonfinEffectivePremiereDate';
@@ -56,7 +63,7 @@ class MediaBarRepository {
       return const MediaBarDisabled();
     }
 
-    final mediaBarMode = _prefs.get(UserPreferences.mediaBarMode);
+    final mediaBarMode = _prefs.effectiveMediaBarMode;
     if (!UserPreferences.isMediaBarModeEnabled(mediaBarMode)) {
       return const MediaBarDisabled();
     }
@@ -99,13 +106,11 @@ class MediaBarRepository {
     if (externalPool.isNotEmpty &&
         libraryIds.isEmpty &&
         collectionIds.isEmpty) {
-      final slides = _applySortOrderToSlides(
-        await _mixInExternal(
-          const [],
-          externalPool,
-          maxItems,
-          excludedGenres,
-        ),
+      final slides = await _finishSlides(
+        const [],
+        externalPool,
+        maxItems,
+        excludedGenres,
         sortOrder,
       );
       if (slides.isNotEmpty) return MediaBarReady(slides);
@@ -269,27 +274,12 @@ class MediaBarRepository {
         );
       }
 
-      final movieLabels =
-          _prefs.get(UserPreferences.mediaBarNewReleaseBanner) &&
-          _newReleaseKinds.contains(UserPreferences.mediaBarNewMovie);
-      final labels = movieLabels
-          ? _newMovies(selected)
-          : const <String, MediaBarNewReleaseInfo>{};
-
-      final followed = _followedIds(selected);
-      final items = _applySortOrderToSlides(
-        await _mixInExternal(
-          [
-            for (final item in selected)
-              _toSlideItem(item).withNewRelease(labels[item['Id']?.toString()]),
-          ],
-          externalPool,
-          maxItems,
-          excludedGenres,
-          followed: followed,
-        ),
+      final items = await _finishSlides(
+        selected,
+        externalPool,
+        maxItems,
+        excludedGenres,
         sortOrder,
-        followed: followed,
       );
       if (items.isEmpty) {
         return const MediaBarError('No items with backdrop images found');
@@ -301,22 +291,49 @@ class MediaBarRepository {
         fetchLimit,
         contentType: contentType,
       );
-      final selected = _selectItemsWithBackdrops(
-        firstLibraryItems,
+      final items = await _finishSlides(
+        _selectItemsWithBackdrops(firstLibraryItems, maxItems, excludedGenres),
+        externalPool,
         maxItems,
         excludedGenres,
+        sortOrder,
       );
-      if (selected.isNotEmpty) {
-        return MediaBarReady(
-          _applySortOrderToSlides(
-            selected.map(_toSlideItem).toList(),
-            sortOrder,
-            followed: _followedIds(selected),
-          ),
-        );
-      }
+      if (items.isNotEmpty) return MediaBarReady(items);
       return MediaBarError(e);
     }
+  }
+
+  /// The slides for the [selected] library titles, with their New Movie
+  /// labels, the outside titles mixed in and [sortOrder] applied.
+  Future<List<MediaBarSlideItem>> _finishSlides(
+    List<Map<String, dynamic>> selected,
+    List<ImdbExternalListItem> externalPool,
+    int maxItems,
+    Set<String> excludedGenres,
+    String sortOrder,
+  ) async {
+    final movieLabels =
+        _prefs.get(UserPreferences.mediaBarNewReleaseBanner) &&
+        _newReleaseKinds.contains(UserPreferences.mediaBarNewMovie);
+    final labels = movieLabels
+        ? _newMovies(selected)
+        : const <String, MediaBarNewReleaseInfo>{};
+
+    final followed = _followedIds(selected);
+    return _applySortOrderToSlides(
+      await _mixInExternal(
+        [
+          for (final item in selected)
+            _toSlideItem(item).withNewRelease(labels[item['Id']?.toString()]),
+        ],
+        externalPool,
+        maxItems,
+        excludedGenres,
+        followed: followed,
+      ),
+      sortOrder,
+      followed: followed,
+    );
   }
 
   List<Map<String, dynamic>> _selectItemsWithBackdrops(
@@ -422,14 +439,18 @@ class MediaBarRepository {
         (year > 0 ? DateTime.utc(year) : null);
   }
 
-  /// The check an item has to pass to go on the bar.
+  /// The check an item has to pass to go on the bar. Once the viewer blocks any
+  /// rating, an unrated title stays off the bar too, as an outside one does.
   bool Function(Map<String, dynamic>) _usableFor(Set<String> excludedGenres) {
     final filter = activeParentalFilter;
+    final tree = activeMediaBarLayout(_prefs);
+    // A look draws its bar's art, so it takes the same titles that bar does.
+    final thumbs = tree != null && tree.look == null;
     return (item) =>
-        _hasBackdrop(item) &&
+        _hasArt(item, thumbs: thumbs) &&
         !_isBoxSet(item) &&
         !_hasExcludedGenre(item, excludedGenres) &&
-        !filter.isBlockedRaw(item);
+        !filter.isBlockedOrUnrated(item['OfficialRating']?.toString());
   }
 
   List<String> _splitCsv(Preference<String> pref) =>
@@ -555,7 +576,7 @@ class MediaBarRepository {
             limit: _poolSize,
             fields: _fields,
             enableTotalRecordCount: false,
-            enableImageTypes: 'Backdrop,Logo,Banner',
+            enableImageTypes: _imageTypes,
           )
           .timeout(const Duration(seconds: 15));
 
@@ -610,7 +631,7 @@ class MediaBarRepository {
             recursive: true,
             limit: limit,
             fields: _fields,
-            enableImageTypes: 'Backdrop,Logo,Banner',
+            enableImageTypes: _imageTypes,
             hideWatched: hideWatched,
           )
           .timeout(const Duration(seconds: 15));
@@ -690,7 +711,7 @@ class MediaBarRepository {
                   recursive: true,
                   limit: _poolSize,
                   fields: _fields,
-                  enableImageTypes: 'Backdrop,Logo,Banner',
+                  enableImageTypes: _imageTypes,
                   hideWatched: hideWatched,
                 )
                 .timeout(const Duration(seconds: 15))
@@ -702,7 +723,7 @@ class MediaBarRepository {
                   parentId: parentId,
                   limit: _poolSize,
                   fields: _fields,
-                  enableImageTypes: 'Backdrop,Logo,Banner',
+                  enableImageTypes: _imageTypes,
                 )
                 .timeout(const Duration(seconds: 15));
 
@@ -831,7 +852,7 @@ class MediaBarRepository {
           ids: ids,
           fields: _fields,
           enableTotalRecordCount: false,
-          enableImageTypes: 'Backdrop,Logo,Banner',
+          enableImageTypes: _imageTypes,
         )
         .timeout(const Duration(seconds: 15));
     final aired = _latestChildDates(children, const ['PremiereDate']);
@@ -907,7 +928,7 @@ class MediaBarRepository {
             limit: _poolSize,
             fields: _fields,
             enableTotalRecordCount: false,
-            enableImageTypes: 'Backdrop,Logo,Banner',
+            enableImageTypes: _imageTypes,
           )
           .timeout(const Duration(seconds: 15));
       return (response['Items'] as List? ?? []).cast<Map<String, dynamic>>();
@@ -939,7 +960,9 @@ class MediaBarRepository {
 
   /// Episodes under [parentId] that aired within the window, newest first.
   /// The server may ignore the date floor or list episodes it only knows from
-  /// metadata, so [mediaBarNewReleaseOf] checks every one again.
+  /// metadata, so [mediaBarNewReleaseOf] checks every one again. With Hide
+  /// Watched on, watched ones are left out, so a caught-up series neither
+  /// shows nor gets a label.
   Future<List<Map<String, dynamic>>> _recentEpisodes({
     String? parentId,
     required int limit,
@@ -953,6 +976,9 @@ class MediaBarRepository {
           sortBy: 'PremiereDate',
           sortOrder: 'Descending',
           minPremiereDate: DateTime.now().subtract(Duration(days: days)),
+          filters: _prefs.get(UserPreferences.hideWatchedInRecentRows)
+              ? const ['IsUnplayed']
+              : null,
           limit: limit,
           fields: 'DateCreated',
           enableTotalRecordCount: false,
@@ -1026,7 +1052,55 @@ class MediaBarRepository {
         return null;
       },
     );
+    await _markUnstarted(releases);
     return releases;
+  }
+
+  /// Marks the multi-season shows with new episodes that the user hasn't
+  /// started, so their label counts seasons. Only those shows are asked about,
+  /// since RecursiveItemCount costs a count per series.
+  Future<void> _markUnstarted(
+    Map<String, MediaBarNewReleaseInfo> releases,
+  ) async {
+    final ids = [
+      for (final MapEntry(:key, :value) in releases.entries)
+        if (value.kind == MediaBarNewRelease.newEpisodes && value.season > 1)
+          key,
+    ];
+    if (ids.isEmpty) return;
+    try {
+      final response = await _client.itemsApi
+          .getItems(
+            ids: ids,
+            // UserData makes Emby send LastPlayedDate.
+            fields: 'RecursiveItemCount,UserData',
+            enableTotalRecordCount: false,
+          )
+          .timeout(const Duration(seconds: 15));
+      for (final series
+          in (response['Items'] as List? ?? []).cast<Map<String, dynamic>>()) {
+        final id = series['Id']?.toString();
+        final release = releases[id];
+        // Without both counts a started series would read as unstarted.
+        if (id == null ||
+            release == null ||
+            ((series['RecursiveItemCount'] as num?) ?? 0) <= 0 ||
+            (series['UserData'] as Map?)?['UnplayedItemCount'] == null ||
+            CalendarSeriesProgress.fromItem(series).started) {
+          continue;
+        }
+        releases[id] = MediaBarNewReleaseInfo(
+          kind: release.kind,
+          season: release.season,
+          episode: release.episode,
+          firstEpisode: release.firstEpisode,
+          episodeCount: release.episodeCount,
+          unstarted: true,
+        );
+      }
+    } catch (_) {
+      // Without watch counts, the episode label stays.
+    }
   }
 
   Future<List<Map<String, dynamic>>> _fetchItemsFromFallbackSource(
@@ -1061,7 +1135,7 @@ class MediaBarRepository {
             limit: reducedLimit,
             fields: _fields,
             enableTotalRecordCount: false,
-            enableImageTypes: 'Backdrop,Logo,Banner',
+            enableImageTypes: _imageTypes,
           )
           .timeout(const Duration(seconds: 15));
       final rawItems = fallbackResponse['Items'] as List? ?? [];
@@ -1112,11 +1186,7 @@ class MediaBarRepository {
       if (!itemTypes.contains(item.type)) continue;
       // A missing rating on an outside title means nobody looked it up, so
       // it stays out once the viewer blocks anything, as on Home.
-      final rating = item.officialRating?.trim() ?? '';
-      if (filter.isActive &&
-          (rating.isEmpty || filter.isBlockedRating(rating))) {
-        continue;
-      }
+      if (filter.isBlockedOrUnrated(item.officialRating)) continue;
       if ((item.backdropUrl ?? '').isEmpty && !sync.tmdbDetailsAvailable) {
         continue;
       }
@@ -1125,9 +1195,12 @@ class MediaBarRepository {
     return pool..shuffle(_random);
   }
 
-  /// [library] with titles from [external] shuffled in, [maxItems] in all,
-  /// the [followed] library series first. Only the outside titles that make
-  /// the cut are looked up on TMDB.
+  /// [library] with titles from [external] mixed in, [maxItems] in all, the
+  /// [followed] library series first. A dated source keeps its newest first
+  /// order with a list title in every other slot, so the lists take at most
+  /// half the bar unless the library runs short. Any other source is shuffled
+  /// together. Only the outside titles that make the cut are looked up on
+  /// TMDB.
   Future<List<MediaBarSlideItem>> _mixInExternal(
     List<MediaBarSlideItem> library,
     List<ImdbExternalListItem> external,
@@ -1136,8 +1209,17 @@ class MediaBarRepository {
     Set<String> followed = const {},
   }) async {
     if (external.isEmpty) return library;
+    final picks = external.take(maxItems).toList();
     final chosen = mediaBarOrder(
-      <Object>[...library, ...external.take(maxItems)]..shuffle(_random),
+      _isDatedSource
+          ? <Object>[
+              for (final (i, slide) in library.indexed) ...[
+                slide,
+                if (i < picks.length) picks[i],
+              ],
+              ...picks.skip(library.length),
+            ]
+          : (<Object>[...library, ...picks]..shuffle(_random)),
       isFollowed: (pick) =>
           pick is MediaBarSlideItem && followed.contains(pick.itemId),
       followedFirst: _followedFirst,
@@ -1227,9 +1309,12 @@ class MediaBarRepository {
     return 'https://image.tmdb.org/t/p/w$width$path';
   }
 
-  bool _hasBackdrop(Map<String, dynamic> item) {
+  /// A theme's bar falls back to the thumb, so with [thumbs] a title with
+  /// only a thumb can go on it.
+  bool _hasArt(Map<String, dynamic> item, {required bool thumbs}) {
     final tags = item['BackdropImageTags'] as List?;
-    return tags != null && tags.isNotEmpty;
+    if (tags != null && tags.isNotEmpty) return true;
+    return thumbs && (item['ImageTags'] as Map?)?['Thumb'] != null;
   }
 
   bool _isBoxSet(Map<String, dynamic> item) {
@@ -1269,6 +1354,23 @@ class MediaBarRepository {
     }
   }
 
+  // Aya follows the screen everywhere, the other layouts only on a desktop.
+  // They keep several slides warm, and at this size those would outgrow a TV's
+  // image cache. Gallery paints its backdrops at 1280 either way.
+  int get _backdropWidth {
+    final style = drawnMediaBarStyle(_prefs);
+    final followsWindow =
+        style == MediaBarStyle.aya ||
+        (isBackdropDesktop && style != MediaBarStyle.gallery);
+    if (!followsWindow ||
+        _prefs.resolveDevicePerformanceTier() ==
+            DevicePerformanceTier.reduced) {
+      return 1280;
+    }
+    final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+    return screenBackdropRequestWidth(view?.physicalSize.width ?? 0);
+  }
+
   MediaBarSlideItem _toSlideItem(Map<String, dynamic> data) {
     final itemId = data['Id']?.toString() ?? '';
     final serverId = data['ServerId']?.toString() ?? '';
@@ -1279,7 +1381,16 @@ class MediaBarRepository {
         ? _client.imageApi.getBackdropImageUrl(
             itemId,
             tag: backdropTags[0] as String,
-            maxWidth: 1280,
+            maxWidth: _backdropWidth,
+          )
+        : null;
+
+    final thumbTag = (data['ImageTags'] as Map?)?['Thumb'] as String?;
+    final thumbUrl = thumbTag != null
+        ? _client.imageApi.getThumbImageUrl(
+            itemId,
+            tag: thumbTag,
+            maxWidth: _backdropWidth,
           )
         : null;
 
@@ -1312,6 +1423,7 @@ class MediaBarRepository {
       title: data['Name'] as String? ?? '',
       overview: data['Overview'] as String?,
       backdropUrl: backdropUrl,
+      thumbUrl: thumbUrl,
       bannerUrl: bannerUrl,
       logoUrl: logoUrl,
       posterUrl: posterUrl,
@@ -1343,7 +1455,13 @@ class MediaBarRepository {
 /// still a season aired week by week.
 const _seasonDropEpisodes = 3;
 
-/// An episode that is really on the server and aired within the last [days].
+/// Streaming services often release an episode a few days before the TV air
+/// date that metadata providers record as its PremiereDate.
+const _earlyReleaseGraceDays = 7;
+
+/// An episode that is really on the server and aired within the last [days],
+/// or is already there up to [_earlyReleaseGraceDays] days before its
+/// PremiereDate.
 @visibleForTesting
 bool isRecentlyAiredEpisode(
   Map<String, dynamic> episode, {
@@ -1354,16 +1472,23 @@ bool isRecentlyAiredEpisode(
   if (episode['LocationType'] == 'Virtual') return false;
   final aired = DateTime.tryParse(episode['PremiereDate'] as String? ?? '');
   if (aired == null) return false;
-  return !aired.isAfter(now) && !aired.isBefore(now.subtract(Duration(days: days)));
+  return !aired.isAfter(now.add(const Duration(days: _earlyReleaseGraceDays))) &&
+      !aired.isBefore(now.subtract(Duration(days: days)));
 }
 
 int _seasonOf(Map<String, dynamic> episode) =>
     (episode['ParentIndexNumber'] as num?)?.toInt() ?? 0;
 
-/// When an episode aired. Only called on episodes that passed
-/// [isRecentlyAiredEpisode], so the date is there.
-DateTime _airedAt(Map<String, dynamic> episode) =>
-    DateTime.parse(episode['PremiereDate'] as String).toUtc();
+int _episodeOf(Map<String, dynamic> episode) =>
+    (episode['IndexNumber'] as num?)?.toInt() ?? 0;
+
+/// The UTC day an episode aired. Only called on episodes that passed
+/// [isRecentlyAiredEpisode], so the date is there. Servers stamp episodes
+/// out the same day with arbitrary times, so those go by their number.
+DateTime _airedOn(Map<String, dynamic> episode) {
+  final aired = DateTime.parse(episode['PremiereDate'] as String).toUtc();
+  return DateTime.utc(aired.year, aired.month, aired.day);
+}
 
 /// The air day of an episode in UTC, or null when it has no air date.
 String? _airDay(Map<String, dynamic> episode) {
@@ -1441,13 +1566,31 @@ MediaBarNewReleaseInfo? mediaBarNewReleaseOf(
   final inSeason = [
     for (final episode in aired)
       if (_seasonOf(episode) == season) episode,
-  ]..sort((a, b) => _airedAt(a).compareTo(_airedAt(b)));
+  ]..sort((a, b) {
+      final byDay = _airedOn(a).compareTo(_airedOn(b));
+      return byDay != 0 ? byDay : _episodeOf(a).compareTo(_episodeOf(b));
+    });
   final latest = inSeason.last;
+  final latestEpisode = (latest['IndexNumber'] as num?)?.toInt();
+  final numbers = {
+    for (final episode in inSeason)
+      if (_episodeOf(episode) > 0) _episodeOf(episode),
+  };
+  int? firstEpisode;
+  if (numbers.length > 1) {
+    final minEp = numbers.reduce(math.min);
+    final maxEp = numbers.reduce(math.max);
+    if (latestEpisode == maxEp && maxEp - minEp + 1 == numbers.length) {
+      firstEpisode = minEp;
+    }
+  }
 
   return MediaBarNewReleaseInfo(
     kind: MediaBarNewRelease.newEpisodes,
     season: season,
-    episode: (latest['IndexNumber'] as num?)?.toInt(),
+    episode: latestEpisode,
+    firstEpisode: firstEpisode,
+    episodeCount: inSeason.length,
   );
 }
 

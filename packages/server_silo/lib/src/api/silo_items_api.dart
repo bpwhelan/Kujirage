@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:math';
@@ -11,6 +12,8 @@ import '../mappers/silo_extras_mapper.dart';
 import '../mappers/silo_filters_mapper.dart';
 import '../mappers/silo_ids.dart';
 import '../mappers/silo_item_types.dart';
+import '../mappers/silo_media_source_mapper.dart'
+    show siloStoredSubtitlesKey;
 import '../mappers/silo_person_mapper.dart';
 import '../mappers/silo_sort_map.dart';
 import '../silo_image_registry.dart';
@@ -800,22 +803,44 @@ class SiloItemsApi
   /// version the item's effective one.
   ///
   /// A library id answers the library's view from the libraries list.
-  /// `fields` is ignored: Silo has no field selection, and the detail
-  /// answer is always whole.
+  /// Silo has no field selection, and the detail answer is always whole.
+  /// `fields` that name no media leave out the subtitles Silo keeps beside
+  /// the files, which take a request of their own.
   @override
   Future<Map<String, dynamic>> getItem(
     String itemId, {
     String? mediaSourceId,
     String? fields,
+  }) => _item(
+    itemId,
+    mediaSourceId: mediaSourceId,
+    withStored: fields == null || fields.contains('Media'),
+    withSeasonRow: true,
+  );
+
+  /// [getItem] without the subtitles Silo keeps beside its files, for artwork
+  /// and lists, which don't show them. A multi-episode file keeps the range
+  /// of its files here and skips the season list lookup for its name.
+  Future<Map<String, dynamic>> getItemSummary(String itemId) => _item(itemId);
+
+  Future<Map<String, dynamic>> _item(
+    String itemId, {
+    String? mediaSourceId,
+    bool withStored = false,
+    bool withSeasonRow = false,
   }) async {
     final library = _libraryIdOf(itemId);
     if (library != null) {
-      // Library and person ids are both numbers: a library the profile can
-      // see, else a person.
+      // Libraries, people, and the seasons and episodes of an unmatched
+      // series all have plain number ids, so they're tried in that order.
       try {
         return await _library(library);
       } on StateError {
-        return getPerson(library);
+        try {
+          return await getPerson(library);
+        } on DioException catch (e) {
+          if (e.response?.statusCode != 404) rethrow;
+        }
       }
     }
     if (siloTypeOfId(itemId) == 'season') return _season(itemId);
@@ -828,12 +853,71 @@ class SiloItemsApi
     if (parseSiloCollectionId(itemId) != null) return _collection(itemId);
 
     final json = await detailJson(itemId, mediaSourceId: mediaSourceId);
+    if (json['versions'] case final List versions when withStored) {
+      await Future.wait([
+        for (final raw in versions)
+          if (raw is Map<String, dynamic>) _addStoredSubtitles(raw),
+      ]);
+    }
     final item = siloItemToBaseItemDto(json, images: images);
     if (item == null) {
       throw StateError('Silo item $itemId has a type Moonfin cannot show');
     }
     _rememberSeries(item);
+    if (item['Type'] == 'Episode' && item['SeasonId'] == null) {
+      await _addSeasonOf(item);
+    }
+    if (withSeasonRow &&
+        item['Type'] == 'Episode' &&
+        item['IndexNumberEnd'] != null) {
+      await _matchSeasonRow(item);
+    }
     return _withKnownLibrary(item);
+  }
+
+  /// Takes a multi-episode file's range, name and overview from its row in
+  /// the season list. An episode's own detail only has the range of its files, while
+  /// the list folds the later episodes into this row only when none of them
+  /// has a file of its own, and names the row after each episode it holds
+  /// ("Boxed In / Beekeepers"), overviews joined the same way. Keeps what the detail said when the list
+  /// can't be read.
+  ///
+  /// A Silo from before folding (silo-server#5516) lists every episode as its
+  /// own row, so the range is dropped only when this list shows folding. The
+  /// name and overview come only from a folded row, so an unfolded one keeps
+  /// the detail's own (possibly translated) text.
+  Future<void> _matchSeasonRow(Map<String, dynamic> episode) async {
+    final seasonId = episode['SeasonId'];
+    if (seasonId is! String) return;
+    try {
+      final rows = await _seasonEpisodesRaw(seasonId);
+      for (final raw in rows) {
+        if (siloIdOf(raw['content_id']) != episode['Id']) continue;
+        final row = siloItemToBaseItemDto(
+          Map<String, dynamic>.from(raw),
+          images: images,
+          type: 'episode',
+        );
+        if (row == null) return;
+        if (row['IndexNumberEnd'] case final end?) {
+          episode['IndexNumberEnd'] = end;
+        } else if (rows.any((r) => r['episode_number_end'] != null)) {
+          episode.remove('IndexNumberEnd');
+        }
+        final spanned = raw['spanned_episodes'];
+        if (spanned is! List || spanned.isEmpty) return;
+        if (row['Name'] case final String name when name.isNotEmpty) {
+          episode['Name'] = name;
+        }
+        if (row['Overview'] case final String overview
+            when overview.isNotEmpty) {
+          episode['Overview'] = overview;
+        }
+        return;
+      }
+    } on DioException {
+      return;
+    }
   }
 
   /// [itemId]'s detail as Silo answers it (`GET /catalog/items/{id}`, its
@@ -881,6 +965,29 @@ class SiloItemsApi
     return json;
   }
 
+  /// Lists the subtitles Silo keeps beside [version]'s file with it.
+  Future<void> _addStoredSubtitles(Map<String, dynamic> version) async {
+    final fileId = siloIdOf(version['file_id']);
+    if (fileId == null) return;
+    final stored = await storedSubtitles(fileId);
+    if (stored.isNotEmpty) version[siloStoredSubtitlesKey] = stored;
+  }
+
+  /// The subtitles Silo keeps beside file [fileId], oldest first. None when
+  /// they can't be read in a few seconds: they're an extra.
+  Future<List<Map<String, dynamic>>> storedSubtitles(String fileId) async {
+    try {
+      final stored = await _storedSubtitles
+          .get(fileId, () => remoteSubtitles.stored(fileId))
+          .timeout(const Duration(seconds: 5));
+      return [for (final s in stored) Map.of(s)];
+    } catch (_) {
+      // One that hangs would hold up the next ask too.
+      _storedSubtitles.forget(fileId);
+      return const [];
+    }
+  }
+
   /// How long a title's detail, a series' seasons and a season's episodes
   /// are reused: long enough for one page's requests to share a read, short
   /// enough that a change elsewhere shows on the next visit.
@@ -891,6 +998,12 @@ class SiloItemsApi
     maxKeys: 32,
     clock: _clock,
   );
+  late final _storedSubtitles =
+      SiloKeptReads<String, List<Map<String, dynamic>>>(
+        lifetime: _listReadLifetime,
+        maxKeys: 32,
+        clock: _clock,
+      );
   late final _seasonLists = SiloKeptReads<String, List<Map<String, dynamic>>>(
     lifetime: _listReadLifetime,
     maxKeys: 16,
@@ -965,7 +1078,7 @@ class SiloItemsApi
         for (final id in rest.skip(i).take(6))
           () async {
             try {
-              found[id] = await getItem(id);
+              found[id] = await getItemSummary(id);
             } catch (_) {
               // Unknown to Silo, or not visible to this profile: left out.
             }
@@ -1112,6 +1225,28 @@ class SiloItemsApi
     throw StateError('Silo has no season $seasonId');
   }
 
+  /// Fills in [episode]'s season from its series' season list. A series Silo
+  /// hasn't matched has seasons with plain number ids, which can't be built
+  /// from the series id the way `season-…` ids are.
+  Future<void> _addSeasonOf(Map<String, dynamic> episode) async {
+    final seriesId = episode['SeriesId'] as String?;
+    final number = episode['ParentIndexNumber'];
+    if (seriesId == null || number == null) return;
+    final List seasons;
+    try {
+      seasons = (await getSeasons(seriesId))['Items'] as List;
+    } on DioException {
+      // The episode still opens, only without a link to its season.
+      return;
+    }
+    for (final season in seasons.cast<Map>()) {
+      if (season['IndexNumber'] == number) {
+        episode['SeasonId'] = episode['ParentId'] = season['Id'];
+        return;
+      }
+    }
+  }
+
   /// A season's episodes, or every episode of the series.
   ///
   /// With a `seasonId`: `GET /catalog/items/{season_id}/episodes`, the call
@@ -1197,21 +1332,26 @@ class SiloItemsApi
     return true;
   }
 
+  /// [seasonId]'s episode list as Silo answers it, a copy of its own.
+  Future<List<Map<String, dynamic>>> _seasonEpisodesRaw(
+    String seasonId,
+  ) async => _copyList(
+    await _episodeLists.get(
+      seasonId,
+      () async => _itemsOf(
+        await _dio.get<dynamic>(
+          '/api/v2/catalog/items/${Uri.encodeComponent(seasonId)}/episodes',
+          queryParameters: {'image_size': siloListImageSize},
+        ),
+      ),
+    ),
+  );
+
   Future<List<Map<String, dynamic>>> _seasonEpisodes(
     String seasonId,
     SiloSeriesRef series,
   ) async {
-    final raw = _copyList(
-      await _episodeLists.get(
-        seasonId,
-        () async => _itemsOf(
-          await _dio.get<dynamic>(
-            '/api/v2/catalog/items/${Uri.encodeComponent(seasonId)}/episodes',
-            queryParameters: {'image_size': siloListImageSize},
-          ),
-        ),
-      ),
-    );
+    final raw = await _seasonEpisodesRaw(seasonId);
     return [
       for (final episode in raw)
         if (siloItemToBaseItemDto(
@@ -1221,7 +1361,9 @@ class SiloItemsApi
               series: series,
             )
             case final mapped?)
-          mapped,
+          mapped
+            ..putIfAbsent('SeasonId', () => seasonId)
+            ..putIfAbsent('ParentId', () => seasonId),
     ];
   }
 
@@ -1870,7 +2012,7 @@ class SiloItemsApi
     String itemId, {
     required bool trailers,
   }) async {
-    final item = await getItem(itemId);
+    final item = await getItemSummary(itemId);
     final detail = asJsonMap(item[siloOriginalKey]);
     if (detail == null) return const [];
     return siloExtrasOf(detail, trailers: trailers, ownerId: itemId);
@@ -1946,6 +2088,7 @@ class SiloItemsApi
   void noteCatalogChanged() {
     homeSections.clear();
     _details.forget();
+    _storedSubtitles.forget();
     _seasonLists.forget();
     _episodeLists.forget();
     _filteredLists.clear();
@@ -2693,17 +2836,19 @@ class SiloItemsApi
   Future<List<Map<String, dynamic>>> getAdditionalParts(String itemId) async =>
       const [];
 
-  /// Searches the file [itemId] plays, or its default version when it isn't
-  /// playing. Silo has nothing like [isPerfectMatch].
+  /// Searches [mediaSourceId]'s file, else the file [itemId] plays, or its
+  /// default version when it isn't playing. Silo has nothing like [isPerfectMatch].
   @override
   Future<List<Map<String, dynamic>>> searchRemoteSubtitles(
     String itemId, {
     required String language,
     bool? isPerfectMatch,
+    String? mediaSourceId,
   }) async {
-    var fileId = siloIdOf(_playingSources[itemId]?['Id']);
+    var fileId = siloIdOf(mediaSourceId);
+    fileId ??= siloIdOf(_playingSources[itemId]?['Id']);
     if (fileId == null) {
-      final sources = (await getItem(itemId))['MediaSources'] as List?;
+      final sources = (await getItemSummary(itemId))['MediaSources'] as List?;
       fileId = siloIdOf((sources?.firstOrNull as Map?)?['Id']);
     }
     if (fileId == null) {
